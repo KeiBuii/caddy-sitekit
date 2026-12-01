@@ -1,0 +1,13 @@
+# Tự mở PR khi có bản mới: image Caddy trong docker-compose.yml và các GitHub Action.
+# PR đi qua CI như mọi thay đổi khác; merge rồi tag release để lên server.
+version: 2
+updates:
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,6 +1,8 @@
 services:
   caddy:
-    image: caddy:2
+    # Pin version: CI test đúng bản này, Dependabot mở PR khi có bản mới.
+    # Mọi script (validate, backup) đọc image từ dòng này — chỉ sửa ở đây.
+    image: caddy:2.11.9
     container_name: caddy
     restart: unless-stopped
     ports:
@@ -10,9 +12,14 @@ services:
     env_file: .env
     volumes:
       - ./caddy:/etc/caddy:ro,z # z: gắn nhãn SELinux (Rocky) để container đọc được
-      - caddy_data:/data # chứng chỉ + private key — đừng xoá
+      - caddy_data:/data # chứng chỉ + private key — đừng xoá, backup bằng scripts/backup.sh
       - caddy_config:/config
     networks: [proxy]
+    logging: # mặc định json-file không xoay vòng → log request làm đầy ổ đĩa
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
 networks:
   proxy:

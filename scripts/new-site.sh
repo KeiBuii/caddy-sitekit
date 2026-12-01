@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Tạo site mới. Dùng: ./scripts/new-site.sh <subdomain> <container:port>
 # Ví dụ:            ./scripts/new-site.sh blog ghost:2368
-set -euo pipefail
-[[ $# -eq 2 ]] || { echo "Usage: $0 <subdomain> <container:port>"; exit 1; }
+# shellcheck source=scripts/_lib.sh
+source "$(dirname "$0")/_lib.sh"
+[[ $# -eq 2 ]] || die "Usage: $0 <subdomain> <container:port>"
 
 name="$1"; upstream="$2"
-file="$(dirname "$0")/../caddy/sites/${name}.caddy"
-[[ -e "$file" ]] && { echo "Đã tồn tại: $file"; exit 1; }
+[[ "$name" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "Subdomain không hợp lệ: $name"
+file="caddy/sites/${name}.caddy"
+[[ -e "$file" ]] && die "Đã tồn tại: $file"
 
-cat > "$file" <<CADDY
+cat >"$file" <<CADDY
 ${name}.{\$DOMAIN} {
 	import common
 	reverse_proxy ${upstream}
 }
 CADDY
-echo ">> Đã tạo $file — chạy ./scripts/reload.sh để áp dụng"
+log "Đã tạo $file — chạy ./scripts/reload.sh để áp dụng"

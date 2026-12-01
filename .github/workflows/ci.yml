@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call: # release.yml gọi lại để kiểm tra trước khi phát hành
+    inputs:
+      version:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check
+        run: for f in scripts/*.sh tools/*.sh; do bash -n "$f"; done
+      - name: ShellCheck
+        run: shellcheck -x scripts/*.sh tools/*.sh
+      - name: Validate Caddyfile (đúng image pin trong docker-compose.yml)
+        run: |
+          image="$(sed -n 's/^[[:space:]]*image:[[:space:]]*\([^[:space:]#]*\).*/\1/p' docker-compose.yml | head -n1)"
+          echo "Image: $image"
+          docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=ci@example.com \
+            -v "$PWD/caddy:/etc/caddy:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Validate compose
+        run: cp .env.example .env && docker compose config -q
+
+  package:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git describe cần tag
+      - name: Build package
+        run: tools/package.sh ${{ inputs.version }}
+      - name: Package must not contain setup-oracle.sh
+        run: "! tar -tzf dist/proxy-service-*.tar.gz | grep -q setup-oracle"
+
+      # Chạy thử package thật: start -> HTTPS -> sync -> backup -> xoá volume -> restore -> stop
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          tarball="$(ls "$PWD"/dist/proxy-service-*.tar.gz)"
+          mkdir -p "$RUNNER_TEMP/srv" && tar -xzf "$tarball" -C "$RUNNER_TEMP/srv"
+          cd "$RUNNER_TEMP/srv/proxy-service"
+          printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\n' > .env
+
+          ./scripts/start.sh
+          docker compose -f "$GITHUB_WORKSPACE/examples/whoami/docker-compose.yml" up -d
+
+          check() {
+            for _ in $(seq 1 30); do
+              curl -fsSk --resolve whoami.localhost:443:127.0.0.1 https://whoami.localhost | grep -q Hostname && return 0
+              sleep 1
+            done
+            docker compose logs caddy; return 1
+          }
+          fingerprint() {
+            # s_client báo lỗi verify (CA nội bộ) → bỏ qua exit code, chỉ cần lấy cert
+            { openssl s_client -connect 127.0.0.1:443 -servername whoami.localhost </dev/null 2>/dev/null || true; } \
+              | openssl x509 -noout -fingerprint -sha256
+          }
+          check
+          ./scripts/status.sh
+          ./scripts/sync.sh "$tarball"
+          check
+
+          # Backup rồi xoá sạch volume (giả lập VM mới) -> restore -> phải ra đúng cert cũ
+          before="$(fingerprint)"
+          ./scripts/backup.sh
+          docker compose down -v
+          ./scripts/restore.sh cert-backups/caddy-data-*.tar.gz
+          check
+          after="$(fingerprint)"
+          echo "before: $before"; echo "after:  $after"
+          [[ -n "$before" && "$before" == "$after" ]]
+          ./scripts/stop.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: dist/proxy-service-*
+          if-no-files-found: error

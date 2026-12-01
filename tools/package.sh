@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Đóng gói bản deploy: dist/proxy-service-<version>.tar.gz (+ .sha256)
+# Dùng: tools/package.sh [version]     (mặc định: git describe)
+# Không gồm: scripts trong EXCLUDE, examples/, tools/, .github/, CLAUDE.md
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+EXCLUDE=(setup-oracle.sh) # chỉ chạy 1 lần khi dựng server, lấy từ repo
+
+version="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+name=proxy-service
+stage="dist/$name"
+tarball="$name-$version.tar.gz"
+
+rm -rf dist
+mkdir -p "$stage/scripts"
+cp -R docker-compose.yml .env.example README.md caddy "$stage/"
+for f in scripts/*.sh; do
+  [[ " ${EXCLUDE[*]} " == *" $(basename "$f") "* ]] && continue
+  cp "$f" "$stage/scripts/"
+done
+chmod 755 "$stage"/scripts/*.sh
+chmod 644 "$stage/scripts/_lib.sh"
+
+echo "$version" >"$stage/VERSION"
+# owner/repo để sync.sh biết tải release từ đâu (GitHub Actions tự set biến này)
+[[ -n "${GITHUB_REPOSITORY:-}" ]] && echo "$GITHUB_REPOSITORY" >"$stage/REPO"
+# Danh sách file của bản này — sync.sh dùng để biết file nào bị bỏ ở bản sau
+(cd "$stage" && find . -type f ! -name .MANIFEST | sed 's|^\./||' | LC_ALL=C sort) >"$stage/.MANIFEST"
+
+COPYFILE_DISABLE=1 tar -C dist -czf "dist/$tarball" "$name"
+if command -v sha256sum >/dev/null; then
+  (cd dist && sha256sum "$tarball" >"$tarball.sha256")
+else
+  (cd dist && shasum -a 256 "$tarball" >"$tarball.sha256")
+fi
+
+echo ">> dist/$tarball"
+tar -tzf "dist/$tarball" | sed 's/^/   /'

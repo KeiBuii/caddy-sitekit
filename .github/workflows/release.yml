@@ -1,0 +1,53 @@
+name: Release
+
+# git tag v1.0.0 && git push origin v1.0.0   (tag phải đặt trên commit thuộc main)
+# -> guard: tag đúng semver + nằm trên main
+# -> kiểm tra + đóng gói 1 lần (ci.yml) -> tạo GitHub Release kèm proxy-service-v1.0.0.tar.gz
+# Server tự kéo về bằng: ./scripts/sync.sh
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag phải theo semver (vX.Y.Z hoặc vX.Y.Z-rc.1)
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
+            || { echo "::error::Tag '$GITHUB_REF_NAME' không đúng dạng vX.Y.Z"; exit 1; }
+      - name: Tag phải nằm trên main
+        run: |
+          git fetch --no-tags origin main
+          commit="$(git rev-parse "$GITHUB_REF^{commit}")"
+          git merge-base --is-ancestor "$commit" origin/main \
+            || { echo "::error::Tag $GITHUB_REF_NAME ($commit) không nằm trên nhánh main"; exit 1; }
+
+  ci:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/proxy-service-* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

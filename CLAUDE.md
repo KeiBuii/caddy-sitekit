@@ -15,6 +15,10 @@ A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It 
 - **TLS.** By default each subdomain gets its own certificate via HTTP-01. Wildcard certs would need a custom `caddy/Dockerfile` built with `xcaddy` plus a DNS plugin (cloudflare/duckdns). That is not implemented yet. With `DOMAIN=localhost`, Caddy uses its internal self-signed CA (local testing).
 - **State.** The `caddy_data` volume holds the issued certs and ACME keys. Never remove it casually, because reissuing risks Let's Encrypt rate limits.
 - `caddy/` is mounted read-only at `/etc/caddy`. Edits on the host take effect after a reload.
+- **Packaging / CI.** `tools/package.sh [version]` builds `dist/proxy-service-<version>.tar.gz` from compose, `.env.example`, README, `caddy/` and `scripts/*.sh` minus its `EXCLUDE` list (`setup-oracle.sh` must never ship). It also writes `VERSION`, `REPO` (from `GITHUB_REPOSITORY`) and `.MANIFEST`. `.github/workflows/ci.yml` lints, validates and smoke-tests the package. `release.yml` (tag `v*`) reuses it and attaches the tarball to a GitHub Release. Deploys are manual: `scripts/sync.sh` on the server.
+- **Pinned Caddy image.** `docker-compose.yml` is the single source of truth for the Caddy image tag (Dependabot bumps it). `_lib.sh:caddy_image`, `sync.sh` validation, `backup.sh`/`restore.sh` and the CI validate step all parse it from there, so never hardcode `caddy:2` elsewhere.
+- **Cert backups.** `backup.sh` streams `tar` of `/data` and `/config` out of the container (via `--volumes-from caddy`) to `cert-backups/` as user-owned 600 files. `restore.sh` runs `compose create`, stops Caddy, wipes the volumes and extracts. CI checks that a restore reproduces the same cert fingerprint.
+- **Scripts.** Every operational script sources `scripts/_lib.sh`, which `cd`s to the package/repo root. `sync.sh` relies on `.MANIFEST` to tell upstream-deleted files apart from server-local sites. It stages inside the root, not `/tmp`, so docker can bind-mount the staging dir (Colima only shares `$HOME`). Its body runs as `main "$@"; exit`, because it overwrites itself.
 
 ## Commands
 
@@ -35,9 +39,11 @@ docker compose -f examples/whoami/docker-compose.yml up -d
 curl -k https://whoami.localhost
 
 bash -n scripts/*.sh                            # syntax-check scripts
+docker run --rm -e LANG=C.UTF-8 -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tools/*.sh
+tools/package.sh v0.0.0-test                    # build package into dist/
 ```
 
-There is no build step and no test suite. Locally, Docker runs via Colima (`colima start`).
+There is no build step and no unit test suite; CI smoke-tests the built package. Locally, Docker runs via Colima (`colima start`).
 
 ## Deployment target notes (Oracle Cloud)
 

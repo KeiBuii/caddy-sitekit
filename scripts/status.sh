@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Xem phiên bản, trạng thái container và danh sách site
+# shellcheck source=scripts/_lib.sh
+source "$(dirname "$0")/_lib.sh"
+need_env
+domain="$(get_env DOMAIN)"
+
+echo "Version: $(cat VERSION 2>/dev/null || echo 'dev (chạy từ repo)')"
+echo "Domain:  $domain"
+echo
+docker compose ps
+echo
+echo "Sites:"
+for f in caddy/sites/*.caddy; do
+  [[ -e "$f" ]] || continue
+  host="$(grep -m1 '{[[:space:]]*$' "$f" | sed 's/[[:space:]]*{[[:space:]]*$//')"
+  printf '  https://%-40s (%s)\n' "${host//\{\$DOMAIN\}/$domain}" "$(basename "$f")"
+done
