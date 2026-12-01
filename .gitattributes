@@ -1,0 +1,20 @@
+# Normalize text files to LF; files run inside Linux hosts/containers
+* text=auto eol=lf
+
+*.sh        text eol=lf
+Caddyfile   text eol=lf
+*.caddy     text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.md        text eol=lf
+.env*       text eol=lf
+Dockerfile  text eol=lf
+
+# Binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.pdf  binary

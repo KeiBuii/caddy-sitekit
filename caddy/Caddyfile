@@ -1,0 +1,7 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Snippets phải import trước sites
+import snippets/*.caddy
+import sites/*.caddy

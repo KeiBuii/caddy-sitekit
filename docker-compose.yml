@@ -1,0 +1,23 @@
+services:
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    env_file: .env
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data # chứng chỉ + private key — đừng xoá
+      - caddy_config:/config
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true # tạo 1 lần: docker network create proxy
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
