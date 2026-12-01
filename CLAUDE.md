@@ -41,6 +41,8 @@ There is no build step and no test suite. Locally, Docker runs via Colima (`coli
 
 ## Deployment target notes (Oracle Cloud)
 
-- Two firewall layers must allow 80/443: the OCI VCN Security List/NSG (console, manual) **and** the Ubuntu image's iptables, which has a REJECT rule that `ufw` doesn't control. `setup-oracle.sh` handles iptables only.
+- The server runs **Rocky Linux** (not Ubuntu): `firewalld`, `dnf`, SELinux enforcing.
+- Two firewall layers must allow 80/443: the OCI VCN Security List/NSG (console, manual) **and** the VM's `firewalld`. `setup-oracle.sh` handles firewalld only, plus installing Docker from the docker-ce CentOS repo.
+- SELinux: bind mounts need the `z` option (`./caddy:/etc/caddy:ro,z`), or the container gets permission denied. Apply the same to app repos that bind-mount host dirs.
 - Always Free Ampere A1 VMs are arm64, so images must have arm64 variants.
 - Caddyfiles use tabs for indentation, and scripts and Caddyfiles must keep LF line endings (enforced by `.gitattributes`).

@@ -10,9 +10,9 @@ Internet ──443──> caddy ──(network "proxy")──> app1, app2, ...
 
 1. Oracle Console → VCN → Security List: thêm Ingress Rule `0.0.0.0/0`, TCP 80 và 443 (thêm UDP 443 nếu muốn dùng HTTP/3).
 2. DNS: tạo bản ghi `A @` và `A *` trỏ về IP public (nên dùng Reserved IP).
-3. Trên server:
+3. Trên server (Rocky Linux):
    ```bash
-   ./scripts/setup-oracle.sh      # mở iptables, cài Docker, tạo network proxy
+   ./scripts/setup-oracle.sh      # mở firewalld, cài Docker, tạo network proxy
    cp .env.example .env && nano .env
    docker compose up -d
    ```
