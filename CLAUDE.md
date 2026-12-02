@@ -8,14 +8,14 @@ A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It 
 
 ## Architecture
 
-- **Shared external Docker network `proxy`.** Caddy (`docker-compose.yml`) and every app container join it. Caddy reaches an app by its `container_name:port`. Apps must not publish `ports`, because only Caddy exposes 80/443/443-udp. The network is created outside compose (`docker network create proxy`, also done in `scripts/setup-oracle.sh`), so `docker compose up` fails if it doesn't exist.
-- **Caddyfile composition.** `caddy/Caddyfile` holds the global options, then `import snippets/*.caddy`, then `import sites/*.caddy`. Snippets must be imported before sites. Each subdomain is one file in `caddy/sites/<name>.caddy`, in the form `<name>.{$DOMAIN} { import common; reverse_proxy <container>:<port> }`.
+- **Shared external Docker network `proxy`.** Caddy (`docker-compose.yml`) and every app container join it. Caddy reaches an app by its `container_name:port`. Apps must not publish `ports`, because only Caddy exposes 80/443/443-udp. The network is created outside compose (`docker network create proxy`, also done by `scripts/start.sh`), so `docker compose up` fails if it doesn't exist.
+- **Caddyfile composition.** `caddy/Caddyfile` holds the global options, then `import snippets/*.caddy`, then `import sites/*.caddy`. Snippets must be imported before sites. Each subdomain is one file in `caddy/sites/<name>.caddy` (the repo holds only real sites; the `whoami` demo lives in `examples/whoami/`), in the form `<name>.{$DOMAIN} { import common; reverse_proxy <container>:<port> }`.
 - **Env substitution.** `{$DOMAIN}` and `{$ACME_EMAIL}` come from `.env` (via `env_file`) and are substituted when the Caddyfile is parsed. Changing `.env` needs `docker compose up -d` (container recreate), not just a reload.
 - **Snippets.** `(common)` covers compression, security headers and stdout logs. `(admin_auth)` is basic auth, and its hash in `auth.caddy` is a **placeholder**. Config is only valid because nothing imports it yet. A real hash (`docker exec -it caddy caddy hash-password`) must go in before any site uses `import admin_auth`.
 - **TLS.** By default each subdomain gets its own certificate via HTTP-01. Wildcard certs would need a custom `caddy/Dockerfile` built with `xcaddy` plus a DNS plugin (cloudflare/duckdns). That is not implemented yet. With `DOMAIN=localhost`, Caddy uses its internal self-signed CA (local testing).
-- **State.** The `caddy_data` volume holds the issued certs and ACME keys. Never remove it casually, because reissuing risks Let's Encrypt rate limits.
+- **State.** The `caddy_data` volume holds the issued certs and ACME keys. Losing it is recoverable: Caddy reissues on start, which is well under Let's Encrypt limits at this scale (50 new certs/week/domain), and it falls back to ZeroSSL. Only repeated wipes in a week risk the 5-duplicate-certs/week limit. Scheduled backups are deliberately not set up. `backup.sh`/`restore.sh` exist for VM migrations, and OCI boot-volume backups are the whole-VM safety net.
 - `caddy/` is mounted read-only at `/etc/caddy`. Edits on the host take effect after a reload.
-- **Packaging / CI.** `tools/package.sh [version]` builds `dist/proxy-service-<version>.tar.gz` from compose, `.env.example`, README, `caddy/` and `scripts/*.sh` minus its `EXCLUDE` list (`setup-oracle.sh` must never ship). It also writes `VERSION`, `REPO` (from `GITHUB_REPOSITORY`) and `.MANIFEST`. `.github/workflows/ci.yml` lints, validates and smoke-tests the package. `release.yml` (tag `v*`) reuses it and attaches the tarball to a GitHub Release. Deploys are manual: `scripts/sync.sh` on the server.
+- **Packaging / CI.** `tools/package.sh [version]` builds `dist/proxy-service-<version>.tar.gz` from compose, `.env.example`, README, `caddy/` and `scripts/*.sh` minus its `EXCLUDE` list (a safeguard: the server setup script is kept outside git in the gitignored `local/` and must never ship). It also writes `VERSION`, `REPO` (from `GITHUB_REPOSITORY`) and `.MANIFEST`. `.github/workflows/ci.yml` lints, validates and smoke-tests the package. `release.yml` (tag `v*`) reuses it and attaches the tarball to a GitHub Release. Deploys are manual: `scripts/sync.sh` on the server.
 - **Pinned Caddy image.** `docker-compose.yml` is the single source of truth for the Caddy image tag (Dependabot bumps it). `_lib.sh:caddy_image`, `sync.sh` validation, `backup.sh`/`restore.sh` and the CI validate step all parse it from there, so never hardcode `caddy:2` elsewhere.
 - **Cert backups.** `backup.sh` streams `tar` of `/data` and `/config` out of the container (via `--volumes-from caddy`) to `cert-backups/` as user-owned 600 files. `restore.sh` runs `compose create`, stops Caddy, wipes the volumes and extracts. CI checks that a restore reproduces the same cert fingerprint.
 - **Scripts.** Every operational script sources `scripts/_lib.sh`, which `cd`s to the package/repo root. `sync.sh` relies on `.MANIFEST` to tell upstream-deleted files apart from server-local sites. It stages inside the root, not `/tmp`, so docker can bind-mount the staging dir (Colima only shares `$HOME`). Its body runs as `main "$@"; exit`, because it overwrites itself.
@@ -35,7 +35,8 @@ docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=a@b.com \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
 # Local end-to-end test (DOMAIN=localhost in .env)
-docker compose -f examples/whoami/docker-compose.yml up -d
+mkdir -p caddy/sites && cp examples/whoami/whoami.caddy caddy/sites/   # demo site, gitignored, never shipped
+docker compose -f examples/whoami/docker-compose.yml up -d && ./scripts/reload.sh
 curl -k https://whoami.localhost
 
 bash -n scripts/*.sh                            # syntax-check scripts
@@ -48,7 +49,7 @@ There is no build step and no unit test suite; CI smoke-tests the built package.
 ## Deployment target notes (Oracle Cloud)
 
 - The server runs **Rocky Linux** (not Ubuntu): `firewalld`, `dnf`, SELinux enforcing.
-- Two firewall layers must allow 80/443: the OCI VCN Security List/NSG (console, manual) **and** the VM's `firewalld`. `setup-oracle.sh` handles firewalld only, plus installing Docker from the docker-ce CentOS repo.
+- Two firewall layers must allow 80/443: the OCI VCN Security List/NSG (console, manual) **and** the VM's `firewalld`. The user's own server setup script (`local/setup-oracle.sh`, untracked and deliberately removed from git history) handles firewalld only, plus installing Docker from the docker-ce CentOS repo.
 - SELinux: bind mounts need the `z` option (`./caddy:/etc/caddy:ro,z`), or the container gets permission denied. Apply the same to app repos that bind-mount host dirs.
 - Always Free Ampere A1 VMs are arm64, so images must have arm64 variants.
 - Caddyfiles use tabs for indentation, and scripts and Caddyfiles must keep LF line endings (enforced by `.gitattributes`).

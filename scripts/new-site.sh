@@ -8,6 +8,7 @@ source "$(dirname "$0")/_lib.sh"
 name="$1"; upstream="$2"
 [[ "$name" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "Subdomain không hợp lệ: $name"
 file="caddy/sites/${name}.caddy"
+mkdir -p caddy/sites # repo không track thư mục rỗng
 [[ -e "$file" ]] && die "Đã tồn tại: $file"
 
 cat >"$file" <<CADDY

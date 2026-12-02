@@ -17,18 +17,17 @@ git tag v1.0.0 && git push origin v1.0.0
 
 - Dependabot (`.github/dependabot.yml`) mở PR hằng tuần khi có bản Caddy hoặc GitHub Action mới.
 
-Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/` (trừ `setup-oracle.sh`), `VERSION`, `REPO`, `.MANIFEST`. Đóng gói thử trên máy: `tools/package.sh`.
+Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSION`, `REPO`, `.MANIFEST`. Đóng gói thử trên máy: `tools/package.sh`.
 
 ## Cài đặt lần đầu (trên server Oracle)
 
 1. Oracle Console → VCN → Security List: thêm Ingress Rule `0.0.0.0/0`, TCP 80 và 443 (thêm UDP 443 nếu muốn dùng HTTP/3).
 2. DNS: tạo bản ghi `A @` và `A *` trỏ về IP public (nên dùng Reserved IP).
-3. Chuẩn bị server (Rocky Linux) — `setup-oracle.sh` **không có trong package**, lấy từ repo:
-   ```bash
-   # trên máy local
-   scp scripts/setup-oracle.sh <server>:~ && ssh <server> ./setup-oracle.sh
-   ssh <server> sudo dnf -y install jq   # sync.sh cần jq
-   ```
+3. Chuẩn bị server (Rocky Linux). Script setup server để riêng ngoài git (VD `local/setup-oracle.sh`, đã gitignore); server cần có:
+   - firewalld mở `http`, `https`, `443/udp`
+   - Docker CE + `docker-compose-plugin` (repo docker-ce CentOS), user thuộc group `docker`
+   - `jq` (để `sync.sh` tải release)
+   - network `proxy`: `start.sh` tự tạo nếu chưa có
 4. Đưa package lên server (repo private nên tải bằng `gh` trên máy local):
    ```bash
    gh release download v1.0.0 -p 'proxy-service-*'   # tarball + .sha256
@@ -57,25 +56,25 @@ Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/` (trừ 
 | `./scripts/remove-site.sh <sub>` | Xoá site (rồi `reload.sh`) |
 | `./scripts/update-domain.sh <domain> [email]` | Đổi domain gốc / email ACME rồi restart |
 | `./scripts/sync.sh [tag\|file.tar.gz]` | Cập nhật lên release mới nhất / tag / file có sẵn |
-| `./scripts/backup.sh` | Backup chứng chỉ vào `cert-backups/` (giữ 14 bản) |
+| `./scripts/backup.sh` | Backup chứng chỉ vào `cert-backups/` (dùng khi chuyển VM) |
 | `./scripts/restore.sh <file>` | Khôi phục chứng chỉ (Caddy dừng vài giây) |
 
 `sync.sh`: kiểm tra checksum `.sha256` (tải từ GitHub thì bắt buộc; truyền file thì kiểm tra nếu có `<file>.sha256` cạnh nó), validate cấu hình mới trước khi áp dụng (lỗi thì giữ nguyên bản cũ), backup bản cũ vào `.backup/` (giữ 5 bản), giữ `.env`, `.sync.env` và site tự tạo trên server, xoá file mà bản mới đã bỏ. Rollback: `./scripts/sync.sh <tag cũ>`.
 
-## Backup chứng chỉ
+## Backup chứng chỉ (tuỳ chọn)
 
-Volume `caddy_data` chứa chứng chỉ, private key và ACME account. Mất nó thì Caddy phải xin lại toàn bộ cert (dễ đụng rate limit của Let's Encrypt).
+Volume `caddy_data` chứa chứng chỉ, private key và ACME account. Mất nó cũng **không sao**: Caddy tự xin lại cert khi khởi động (vài giây tới 1 phút mỗi site, khi DNS đã trỏ đúng). Với vài chục subdomain thì còn xa giới hạn của Let's Encrypt (50 cert mới/tuần/domain), và nếu Let's Encrypt từ chối, Caddy tự chuyển sang ZeroSSL. Vì vậy **không cần backup định kỳ**.
 
-1. Backup hằng ngày bằng cron trên server (`crontab -e`):
-   ```
-   0 3 * * * $HOME/proxy-service/scripts/backup.sh >> $HOME/proxy-service/cert-backups/backup.log 2>&1
-   ```
-2. **Chép ra ngoài VM**, vì backup nằm trên cùng VM thì mất VM là mất luôn. Chọn một:
-   - Kéo về máy local: `scp '<server>:proxy-service/cert-backups/*.tar.gz' ~/backups/proxy/`
-   - Đẩy lên OCI Object Storage (Always Free 20 GB) bằng `rclone copy` trong cùng cron.
-3. Dựng VM mới: cài như phần trên, chép file backup lên, `./scripts/restore.sh <file>` **trước** khi trỏ DNS sang.
-
+Khi nào dùng `backup.sh` / `restore.sh`: **chuyển sang VM mới** mà không muốn chờ xin lại cert.
+```bash
+# VM cũ
+./scripts/backup.sh                       # → cert-backups/caddy-data-<thời gian>.tar.gz
+# chép file sang VM mới (đã cài package + .env), rồi:
+./scripts/restore.sh caddy-data-....tar.gz   # chạy trước khi trỏ DNS sang
+```
 File backup chứa private key: quyền 600, đừng commit hay để chỗ công khai.
+
+Lưới an toàn cho **cả VM** (volume Docker, `.env`, `.sync.env`, ...): bật **Backup Policy cho Boot Volume** trên OCI Console (Block Storage → Boot Volumes → Backup Policy). Always Free có 5 bản backup, không cần script.
 
 ## Nâng cấp Caddy
 
@@ -96,7 +95,7 @@ Dùng dịch vụ **bên ngoài VM** (VM chết thì monitor trên VM cũng ch�
 
 ## Thêm app mới
 
-1. Trong `docker-compose.yml` của app: cho app vào network `proxy` (external), **không** khai báo `ports`, đặt `container_name`, và giới hạn log (`logging.options.max-size`) như compose của Caddy. Xem mẫu ở `examples/whoami/`.
+1. Trong `docker-compose.yml` của app: cho app vào network `proxy` (external), **không** khai báo `ports`, đặt `container_name`, và giới hạn log (`logging.options.max-size`) như compose của Caddy. Xem mẫu ở `examples/whoami/` (compose + file site demo `whoami.caddy`, chỉ dùng để test, không vào package).
 2. Lâu dài: thêm `caddy/sites/<sub>.caddy` vào repo (`./scripts/new-site.sh <sub> <container>:<port>`), release, rồi `sync.sh` trên server.
    Nhanh: chạy `new-site.sh` + `reload.sh` thẳng trên server (site này được giữ qua các lần sync).
 
@@ -105,11 +104,11 @@ Dùng dịch vụ **bên ngoài VM** (VM chết thì monitor trên VM cũng ch�
 - `caddy/Caddyfile`: cấu hình chung, import snippets và sites
 - `caddy/snippets/`: đoạn cấu hình dùng lại (`common`, `admin_auth`)
 - `caddy/sites/`: mỗi subdomain một file `*.caddy`
-- `scripts/`: script vận hành (vào package) + `setup-oracle.sh` (không vào package)
+- `scripts/`: script vận hành (vào package)
 - `tools/package.sh`: đóng gói; `.github/workflows/`: CI + Release
 
 ## Lưu ý
 
-- Volume `caddy_data` chứa chứng chỉ: đừng xoá (`docker compose down -v` sẽ xoá nó), backup như phần trên.
+- Volume `caddy_data` chứa chứng chỉ: không nên xoá bừa (`docker compose down -v` sẽ xoá nó). Mất thì Caddy tự xin lại, nhưng xoá đi xoá lại nhiều lần trong tuần có thể đụng giới hạn 5 cert trùng tên/tuần.
 - Log container giới hạn 5 × 10 MB (`logging` trong compose).
 - Muốn bảo vệ một site bằng mật khẩu: tạo hash bằng `docker exec -it caddy caddy hash-password`, dán vào `caddy/snippets/auth.caddy`, rồi thêm `import admin_auth` vào file site đó.

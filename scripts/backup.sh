@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Backup volume caddy_data + caddy_config (chứng chỉ, private key, ACME account).
+# Không cần chạy định kỳ — dùng khi chuyển VM để khỏi phải xin lại cert (xem README).
 # Dùng: ./scripts/backup.sh            → cert-backups/caddy-data-<thời gian>.tar.gz
 # Biến môi trường: BACKUP_DIR (mặc định cert-backups/), BACKUP_KEEP (mặc định 14 bản)
-# File chứa private key: quyền 600. Nhớ chép ra ngoài VM (xem README).
+# File chứa private key: quyền 600.
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 

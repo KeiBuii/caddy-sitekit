@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-EXCLUDE=(setup-oracle.sh) # chỉ chạy 1 lần khi dựng server, lấy từ repo
+EXCLUDE=(setup-oracle.sh) # chốt chặn: script setup server để ngoài git (local/), không bao giờ vào package
 
 version="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 name=proxy-service
@@ -15,6 +15,7 @@ tarball="$name-$version.tar.gz"
 rm -rf dist
 mkdir -p "$stage/scripts"
 cp -R docker-compose.yml .env.example README.md caddy "$stage/"
+mkdir -p "$stage/caddy/sites" # git không giữ thư mục rỗng; server cần nó cho new-site.sh
 for f in scripts/*.sh; do
   [[ " ${EXCLUDE[*]} " == *" $(basename "$f") "* ]] && continue
   cp "$f" "$stage/scripts/"

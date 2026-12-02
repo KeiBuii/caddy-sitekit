@@ -1,5 +1,0 @@
-# Site demo để test — xoá khi không cần
-whoami.{$DOMAIN} {
-	import common
-	reverse_proxy whoami:80
-}

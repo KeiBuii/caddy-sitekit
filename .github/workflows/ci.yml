@@ -52,6 +52,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/srv" && tar -xzf "$tarball" -C "$RUNNER_TEMP/srv"
           cd "$RUNNER_TEMP/srv/proxy-service"
           printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\n' > .env
+          # Site demo không có trong package -> chép vào như site tạo trên server
+          # (sync.sh phải giữ lại nó)
+          cp "$GITHUB_WORKSPACE/examples/whoami/whoami.caddy" caddy/sites/
 
           ./scripts/start.sh
           docker compose -f "$GITHUB_WORKSPACE/examples/whoami/docker-compose.yml" up -d
