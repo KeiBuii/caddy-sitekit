@@ -7,7 +7,7 @@ file="${1:-}"
 
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
-[[ -f "$file" ]] || die "Usage: $0 <file backup .tar.gz>"
+[[ -f "$file" ]] || die "Usage: $ME <file backup .tar.gz>"
 need_env
 tar -tzf "$file" >/dev/null 2>&1 || die "Corrupt backup file: $file"
 
@@ -23,4 +23,4 @@ docker run --rm -i --volumes-from caddy "$(caddy_image)" \
   || die "Restore failed — Caddy is restarting and will re-issue certificates as needed"
 
 docker compose up -d
-log "Done — check: ./scripts/logs.sh"
+log "Done — check: $(cmd_name logs)"

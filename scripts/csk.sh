@@ -53,11 +53,12 @@ _csk() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
   COMPREPLY=()
   if ((COMP_CWORD == 1)); then
-    mapfile -t COMPREPLY < <(compgen -W "$(csk commands 2>/dev/null) help install completion" -- "$cur")
+    COMPREPLY=($(compgen -W "$(csk commands 2>/dev/null) help install completion" -- "$cur"))
   elif ((COMP_CWORD == 2)) && [[ "${COMP_WORDS[1]}" == remove-site ]]; then
-    mapfile -t COMPREPLY < <(compgen -W "$(csk sites 2>/dev/null)" -- "$cur")
+    COMPREPLY=($(compgen -W "$(csk sites 2>/dev/null)" -- "$cur"))
   fi
-  # Anything else (file arguments for sync/restore, ...) → default filename completion
+  # Anything else (file arguments for sync/restore, ...) → default filename completion.
+  # Names have no spaces, so plain word splitting is fine (and works on bash 3.2, no mapfile).
 }
 complete -o default -F _csk csk
 BASH
@@ -65,7 +66,9 @@ BASH
 
 install_cli() {
   local bin="${CSK_BIN_DIR:-$HOME/.local/bin}"
-  local comp="${BASH_COMPLETION_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion}/completions"
+  # BASH_COMPLETION_USER_DIR may be a colon-separated list → use its first entry
+  local udir="${BASH_COMPLETION_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion}"
+  local comp="${udir%%:*}/completions"
   local link="$bin/csk" target="$dir/csk.sh"
 
   mkdir -p "$bin"
@@ -78,8 +81,14 @@ install_cli() {
   ln -sfn "$target" "$link"
   log "Installed $link → $target"
 
+  # A stub, not a copy: it loads the definition from the installed csk each time, so
+  # sync.sh updates completion too (the csk symlink always points at the current package)
   mkdir -p "$comp"
-  completion >"$comp/csk"
+  cat >"$comp/csk" <<'STUB'
+# bash completion for csk (caddy-sitekit), written by `csk install`.
+# Loads the current definition from csk itself, so package updates apply automatically.
+command -v csk >/dev/null 2>&1 && eval "$(csk completion 2>/dev/null)"
+STUB
   log "Installed tab-completion: $comp/csk"
 
   case ":$PATH:" in
@@ -87,8 +96,13 @@ install_cli() {
     *) log "Note: $bin is not on PATH — add it, then open a new shell:"
        log "  echo 'export PATH=\"$bin:\$PATH\"' >> ~/.bashrc" ;;
   esac
-  if [[ ! -f /usr/share/bash-completion/bash_completion && ! -f /etc/bash_completion ]]; then
-    log "Note: the bash-completion package is not installed, so Tab won't complete yet. Either:"
+  local f found=
+  for f in /usr/share/bash-completion/bash_completion /etc/bash_completion \
+    /opt/homebrew/etc/profile.d/bash_completion.sh /usr/local/etc/profile.d/bash_completion.sh; do
+    if [[ -f "$f" ]]; then found=1; break; fi
+  done
+  if [[ -z "$found" ]]; then
+    log "Note: bash-completion was not found, so Tab may not complete yet. Either:"
     log "  sudo dnf -y install bash-completion      (or apt install bash-completion)"
     log "  or add to ~/.bashrc:  eval \"\$(csk completion)\""
   fi
@@ -114,6 +128,7 @@ case "$cmd" in
       usage >&2
       exit 1
     fi
+    export CSK_VIA=1 # scripts then show "csk <cmd>" in usage lines and hints (see _lib.sh)
     exec "$dir/$cmd.sh" "$@"
     ;;
 esac

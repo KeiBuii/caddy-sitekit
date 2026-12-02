@@ -7,7 +7,7 @@
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 need_env
-[[ $# -ge 1 && $# -le 2 ]] || die "Usage: $0 <domain> [email]"
+[[ $# -ge 1 && $# -le 2 ]] || die "Usage: $ME <domain> [email]"
 
 domain="${1,,}"; email="${2:-}"
 valid_domain "$domain" || die "Invalid domain: $domain"
@@ -45,4 +45,4 @@ if [[ $up_ok == 0 || "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null
   die "Caddy failed to run with the new domain — reverted to DOMAIN=$old"
 fi
 rm -f "$bak"
-log "Done — Caddy is obtaining certificates for the *.$domain sites (see: ./scripts/logs.sh)"
+log "Done — Caddy is obtaining certificates for the *.$domain sites (see: $(cmd_name logs))"

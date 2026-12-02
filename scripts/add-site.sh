@@ -9,7 +9,7 @@
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 need_env
-[[ $# -eq 2 ]] || die "Usage: $0 <subdomain|domain> <port|container:port>"
+[[ $# -eq 2 ]] || die "Usage: $ME <subdomain|domain> <port|container:port>"
 
 name="${1,,}"; target="$2"
 label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
@@ -71,6 +71,6 @@ done
 case "$code" in
   2* | 3* | 401 | 403 | 404) log "OK ($code): https://$shown" ;;
   502) log "Caddy returned 502: check that container '$container' is running, listens on port $port and is on the proxy network" ;;
-  000) log "No certificate/HTTPS after 30s — does DNS point to this server? See: ./scripts/logs.sh" ;;
+  000) log "No certificate/HTTPS after 30s — does DNS point to this server? See: $(cmd_name logs)" ;;
   *) log "Added, but the app returned $code: https://$shown" ;;
 esac

@@ -68,7 +68,7 @@ csk add-site blog ghost:2368     # → https://blog.example.com
 
 ## Commands
 
-`csk <command> [args]` runs `scripts/<command>.sh` from any folder; `csk help` lists the commands and Tab completes them (and site names for `remove-site`). Calling the scripts directly still works: `csk add-site ...` is the same as `./scripts/add-site.sh ...` inside the package folder. From your machine: `ssh <server> 'csk add-site blog ghost:2368'`.
+`csk <command> [args]` runs `scripts/<command>.sh` from any folder; `csk help` lists the commands and Tab completes them (and site names for `remove-site`). Calling the scripts directly still works: `csk add-site ...` is the same as `./scripts/add-site.sh ...` inside the package folder. From your machine: `ssh <server> '~/.local/bin/csk add-site blog ghost:2368'` (the full path works even where non-interactive ssh shells don't put `~/.local/bin` on PATH, e.g. Ubuntu).
 
 | Command | What it does |
 |---|---|

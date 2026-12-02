@@ -6,8 +6,8 @@
 # Stops if .env already exists (never overwrites) — use ./scripts/update-domain.sh to change the domain.
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
-[[ $# -le 2 ]] || die "Usage: $0 [domain] [email]"
-[[ -e .env ]] && die ".env already exists (DOMAIN=$(get_env DOMAIN)) — to change the domain: ./scripts/update-domain.sh <domain> [email]"
+[[ $# -le 2 ]] || die "Usage: $ME [domain] [email]"
+[[ -e .env ]] && die ".env already exists (DOMAIN=$(get_env DOMAIN)) — to change the domain: $(cmd_name update-domain) <domain> [email]"
 
 # Check the environment before asking anything
 command -v docker >/dev/null || die "Docker is not installed"
@@ -28,7 +28,7 @@ ask() {
 
 domain="${1:-}"; email="${2:-}"
 if [[ -z "$domain" || -z "$email" ]] && [[ ! -t 0 ]]; then
-  die "Usage: $0 <domain> <email> (no terminal to prompt on)"
+  die "Usage: $ME <domain> <email> (no terminal to prompt on)"
 fi
 if [[ -z "$domain" ]]; then
   ask domain "Base domain (e.g. example.com — needs A @ and A * records pointing to this server)" valid_domain

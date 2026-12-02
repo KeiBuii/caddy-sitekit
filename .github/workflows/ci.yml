@@ -69,7 +69,8 @@ jobs:
             if (cd / && csk "$bad" >/dev/null 2>&1); then echo "csk accepted '$bad'"; exit 1; fi
           done
           # Tab-completion: command names, then site names for remove-site
-          bash -c 'source "$HOME/.local/share/bash-completion/completions/csk"
+          bash -c 'set -euo pipefail
+            source "$HOME/.local/share/bash-completion/completions/csk"
             COMP_WORDS=(csk ad); COMP_CWORD=1; _csk; [[ "${COMPREPLY[*]}" == add-site ]]
             COMP_WORDS=(csk remove-site wh); COMP_CWORD=2; _csk; [[ "${COMPREPLY[*]}" == whoami ]]'
           docker compose -f "$GITHUB_WORKSPACE/examples/whoami/docker-compose.yml" up -d
