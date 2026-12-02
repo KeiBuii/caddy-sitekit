@@ -53,3 +53,7 @@ There is no build step and no unit test suite; CI smoke-tests the built package.
 - SELinux: bind mounts need the `z` option (`./caddy:/etc/caddy:ro,z`), or the container gets permission denied. Apply the same to app repos that bind-mount host dirs.
 - Always Free Ampere A1 VMs are arm64, so images must have arm64 variants.
 - Caddyfiles use tabs for indentation, and scripts and Caddyfiles must keep LF line endings (enforced by `.gitattributes`).
+
+## Git conventions
+
+- Never add a `Claude-Session:` trailer or any claude.ai session link to commit messages or PR descriptions. A `Co-Authored-By: Claude ...` line is fine.

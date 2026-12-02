@@ -7,9 +7,11 @@
 # Checksum: bản tải từ GitHub luôn được so với file .sha256 của release (thiếu là dừng).
 # Truyền file thì kiểm tra nếu cạnh nó có <file>.sha256, không có thì cảnh báo rồi bỏ qua.
 #
-# Tải từ GitHub (repo private) cần file .sync.env (chmod 600) cạnh docker-compose.yml:
-#   GH_TOKEN=github_pat_...   # fine-grained PAT, chỉ repo này, quyền Contents: Read-only
-#   GH_REPO=owner/proxy-service   # tuỳ chọn, mặc định lấy từ file REPO trong package
+# Tải từ GitHub: repo public không cần cấu hình gì. Tuỳ chọn, file .sync.env (chmod 600)
+# cạnh docker-compose.yml:
+#   GH_TOKEN=github_pat_...   # CHỈ cần khi repo private: fine-grained PAT, chỉ repo này,
+#                             # quyền Contents: Read-only
+#   GH_REPO=owner/proxy-service   # mặc định lấy từ file REPO trong package
 #
 # Giữ nguyên: .env, .sync.env, site tự tạo trên server (không có trong package).
 # Xoá: file có ở bản cũ nhưng bản mới bỏ đi. Bản cũ được backup vào .backup/.
@@ -43,17 +45,23 @@ download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
     set +a
   fi
   local repo="${GH_REPO:-$(cat REPO 2>/dev/null || true)}"
-  [[ -n "${GH_TOKEN:-}" ]] || die "Thiếu GH_TOKEN trong .sync.env (xem đầu file scripts/sync.sh)"
   [[ -n "$repo" ]] || die "Thiếu GH_REPO trong .sync.env"
   command -v jq >/dev/null || die "Cần jq: sudo dnf -y install jq"
 
-  # Header chứa token nằm trong file để không lộ qua `ps`
-  local hdr="$tmp/auth.hdr" api="https://api.github.com/repos/$repo/releases" json name asset sum
-  (umask 077; printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$hdr")
+  local api="https://api.github.com/repos/$repo/releases" json name asset sum hint
+  local auth=() # repo public: gọi không cần token (giới hạn 60 request/giờ/IP, sync dùng 3)
+  if [[ -n "${GH_TOKEN:-}" ]]; then
+    # Header chứa token nằm trong file để không lộ qua `ps`
+    (umask 077; printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$tmp/auth.hdr")
+    auth=(-H @"$tmp/auth.hdr")
+    hint="sai tag, token hết hạn hoặc thiếu quyền?"
+  else
+    hint="sai tag? repo private thì cần GH_TOKEN trong .sync.env"
+  fi
   if [[ "$1" == latest ]]; then api="$api/latest"; else api="$api/tags/$1"; fi
 
-  json="$(curl -fsSL -H @"$hdr" -H 'Accept: application/vnd.github+json' "$api")" \
-    || die "Không lấy được release '$1' của $repo (sai tag, token hết hạn hoặc thiếu quyền?)"
+  json="$(curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' "$api")" \
+    || die "Không lấy được release '$1' của $repo ($hint)"
   name="$(jq -r '[.assets[].name | select(test("^proxy-service-.*\\.tar\\.gz$"))][0] // empty' <<<"$json")"
   [[ -n "$name" ]] || die "Release $(jq -r .tag_name <<<"$json") không có file proxy-service-*.tar.gz"
   asset="$(jq -r --arg n "$name" '.assets[] | select(.name == $n) | .url' <<<"$json")"
@@ -61,8 +69,8 @@ download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
   [[ -n "$sum" ]] || die "Release thiếu $name.sha256 — không kiểm tra được, dừng"
 
   log "Tải $(jq -r .tag_name <<<"$json") từ $repo"
-  curl -fsSL -H @"$hdr" -H 'Accept: application/octet-stream' -o "$2" "$asset"
-  curl -fsSL -H @"$hdr" -H 'Accept: application/octet-stream' -o "$3" "$sum"
+  curl -fsSL "${auth[@]}" -H 'Accept: application/octet-stream' -o "$2" "$asset"
+  curl -fsSL "${auth[@]}" -H 'Accept: application/octet-stream' -o "$3" "$sum"
 }
 
 main() {

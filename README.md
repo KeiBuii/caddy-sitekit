@@ -28,19 +28,28 @@ Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSI
    - Docker CE + `docker-compose-plugin` (repo docker-ce CentOS), user thuộc group `docker`
    - `jq` (để `sync.sh` tải release)
    - network `proxy`: `start.sh` tự tạo nếu chưa có
-4. Đưa package lên server (repo private nên tải bằng `gh` trên máy local):
+4. Đưa package lên server:
    ```bash
+   # Repo public: tải thẳng trên server
+   curl -fsSL --remote-name-all \
+     https://github.com/<owner>/proxy-service/releases/download/v1.0.0/proxy-service-v1.0.0.tar.gz{,.sha256}
+   sha256sum -c proxy-service-v1.0.0.tar.gz.sha256
+
+   # Repo private: tải bằng `gh` trên máy local rồi chép lên
    gh release download v1.0.0 -p 'proxy-service-*'   # tarball + .sha256
    scp proxy-service-v1.0.0.tar.gz* <server>:~
-   ssh <server>
+
+   # Trên server
    tar -xzf proxy-service-v1.0.0.tar.gz && cd proxy-service
    cp .env.example .env && nano .env
    ./scripts/start.sh
    ```
-5. (Tuỳ chọn) Để server tự tải bản mới bằng `./scripts/sync.sh`: tạo GitHub **fine-grained PAT**, chỉ chọn repo này, quyền `Contents: Read-only`, rồi:
-   ```bash
-   printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env
-   ```
+5. Cập nhật về sau bằng `./scripts/sync.sh`:
+   - Repo **public**: không cần cấu hình gì.
+   - Repo **private**: tạo GitHub **fine-grained PAT**, chỉ chọn repo này, quyền `Contents: Read-only`, rồi:
+     ```bash
+     printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env
+     ```
 
 ## Vận hành (trong thư mục package trên server)
 
