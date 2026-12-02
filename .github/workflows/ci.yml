@@ -72,6 +72,13 @@ jobs:
               | openssl x509 -noout -fingerprint -sha256
           }
           check
+          # add-site.sh: thêm site bằng 1 lệnh, phải truy cập được ngay
+          ./scripts/add-site.sh foo whoami:80
+          curl -fsSk --resolve foo.localhost:443:127.0.0.1 https://foo.localhost | grep -q Hostname
+          ./scripts/remove-site.sh foo
+          if curl -fsSk --resolve foo.localhost:443:127.0.0.1 https://foo.localhost | grep -q Hostname; then
+            echo "foo.localhost vẫn truy cập được sau remove-site"; exit 1
+          fi
           ./scripts/status.sh
           ./scripts/sync.sh "$tarball"
           check

@@ -2,6 +2,8 @@
 
 Caddy reverse proxy chạy trên Docker. Tự động cấp HTTPS cho từng subdomain và chuyển request tới các app Docker khác qua network dùng chung `proxy`.
 
+Đây là **template**: repo chỉ chứa cấu hình chung + script. Site (`caddy/sites/*.caddy`) **không commit lên git**, chỉ tồn tại trên server và được quản lý bằng `add-site.sh` / `remove-site.sh`.
+
 ```
 Internet ──443──> caddy ──(network "proxy")──> app1, app2, ...
 ```
@@ -61,8 +63,8 @@ Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSI
 | `./scripts/reload.sh` | Validate + reload `caddy/`, không downtime |
 | `./scripts/status.sh` | Phiên bản, trạng thái, danh sách site |
 | `./scripts/logs.sh [n]` | Xem log |
-| `./scripts/new-site.sh <sub> <container:port>` | Thêm site (rồi `reload.sh`) |
-| `./scripts/remove-site.sh <sub>` | Xoá site (rồi `reload.sh`) |
+| `./scripts/add-site.sh <sub> <port\|container:port>` | Thêm site bằng 1 lệnh: tạo, validate, reload, kiểm tra truy cập |
+| `./scripts/remove-site.sh <sub>` | Xoá site bằng 1 lệnh: xoá file rồi reload |
 | `./scripts/update-domain.sh <domain> [email]` | Đổi domain gốc / email ACME rồi restart |
 | `./scripts/sync.sh [tag\|file.tar.gz]` | Cập nhật lên release mới nhất / tag / file có sẵn |
 | `./scripts/backup.sh` | Backup chứng chỉ vào `cert-backups/` (dùng khi chuyển VM) |
@@ -105,14 +107,22 @@ Dùng dịch vụ **bên ngoài VM** (VM chết thì monitor trên VM cũng ch�
 ## Thêm app mới
 
 1. Trong `docker-compose.yml` của app: cho app vào network `proxy` (external), **không** khai báo `ports`, đặt `container_name`, và giới hạn log (`logging.options.max-size`) như compose của Caddy. Xem mẫu ở `examples/whoami/` (compose + file site demo `whoami.caddy`, chỉ dùng để test, không vào package).
-2. Lâu dài: thêm `caddy/sites/<sub>.caddy` vào repo (`./scripts/new-site.sh <sub> <container>:<port>`), release, rồi `sync.sh` trên server.
-   Nhanh: chạy `new-site.sh` + `reload.sh` thẳng trên server (site này được giữ qua các lần sync).
+2. Thêm site bằng một lệnh trên server (site được giữ qua các lần sync):
+   ```bash
+   ./scripts/add-site.sh blog ghost:2368        # blog.<DOMAIN> → container ghost, port 2368
+   ./scripts/add-site.sh blog 2368              # chỉ port → container trùng tên subdomain
+   ./scripts/add-site.sh api.khac.com api:8080  # có dấu chấm → domain đầy đủ
+   ```
+   Script cảnh báo nếu container chưa có hoặc chưa vào network `proxy`; cấu hình lỗi thì tự xoá file vừa tạo. Chạy từ máy local: `ssh <server> '~/proxy-service/scripts/add-site.sh blog ghost:2368'`.
+3. Xoá: `./scripts/remove-site.sh blog`. Xem danh sách: `./scripts/status.sh`.
+
+Site chỉ nằm trên server nên không có trong git: chúng được backup cùng `caddy/` mỗi lần `sync.sh` (`.backup/`) và nằm trong Boot Volume backup của OCI (xem phần Backup).
 
 ## Cấu trúc
 
 - `caddy/Caddyfile`: cấu hình chung, import snippets và sites
 - `caddy/snippets/`: đoạn cấu hình dùng lại (`common`, `admin_auth`)
-- `caddy/sites/`: mỗi subdomain một file `*.caddy`
+- `caddy/sites/`: mỗi subdomain một file `*.caddy` — **chỉ trên server**, gitignore, không vào package
 - `scripts/`: script vận hành (vào package)
 - `tools/package.sh`: đóng gói; `.github/workflows/`: CI + Release
 

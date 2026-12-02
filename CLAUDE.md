@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It gives each subdomain automatic HTTPS and routes it to app containers. **The apps themselves live in other repos/compose projects.** This repo holds only the proxy. Its README and comments are in Vietnamese.
+A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It gives each subdomain automatic HTTPS and routes it to app containers. **The apps themselves live in other repos/compose projects.** This repo holds only the proxy and is a **template**: site files (`caddy/sites/`) are gitignored, never packaged, and exist only on the server, managed with `add-site.sh`/`remove-site.sh`. Its README and comments are in Vietnamese.
 
 ## Architecture
 
 - **Shared external Docker network `proxy`.** Caddy (`docker-compose.yml`) and every app container join it. Caddy reaches an app by its `container_name:port`. Apps must not publish `ports`, because only Caddy exposes 80/443/443-udp. The network is created outside compose (`docker network create proxy`, also done by `scripts/start.sh`), so `docker compose up` fails if it doesn't exist.
-- **Caddyfile composition.** `caddy/Caddyfile` holds the global options, then `import snippets/*.caddy`, then `import sites/*.caddy`. Snippets must be imported before sites. Each subdomain is one file in `caddy/sites/<name>.caddy` (the repo holds only real sites; the `whoami` demo lives in `examples/whoami/`), in the form `<name>.{$DOMAIN} { import common; reverse_proxy <container>:<port> }`.
+- **Caddyfile composition.** `caddy/Caddyfile` holds the global options, then `import snippets/*.caddy`, then `import sites/*.caddy`. Snippets must be imported before sites. Each subdomain is one file in `caddy/sites/<name>.caddy` (gitignored and server-only; the `whoami` demo lives in `examples/whoami/`), in the form `<name>.{$DOMAIN} { import common; reverse_proxy <container>:<port> }`.
 - **Env substitution.** `{$DOMAIN}` and `{$ACME_EMAIL}` come from `.env` (via `env_file`) and are substituted when the Caddyfile is parsed. Changing `.env` needs `docker compose up -d` (container recreate), not just a reload.
 - **Snippets.** `(common)` covers compression, security headers and stdout logs. `(admin_auth)` is basic auth, and its hash in `auth.caddy` is a **placeholder**. Config is only valid because nothing imports it yet. A real hash (`docker exec -it caddy caddy hash-password`) must go in before any site uses `import admin_auth`.
 - **TLS.** By default each subdomain gets its own certificate via HTTP-01. Wildcard certs would need a custom `caddy/Dockerfile` built with `xcaddy` plus a DNS plugin (cloudflare/duckdns). That is not implemented yet. With `DOMAIN=localhost`, Caddy uses its internal self-signed CA (local testing).
@@ -18,14 +18,15 @@ A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It 
 - **Packaging / CI.** `tools/package.sh [version]` builds `dist/proxy-service-<version>.tar.gz` from compose, `.env.example`, README, `caddy/` and `scripts/*.sh` minus its `EXCLUDE` list (a safeguard: the server setup script is kept outside git in the gitignored `local/` and must never ship). It also writes `VERSION`, `REPO` (from `GITHUB_REPOSITORY`) and `.MANIFEST`. `.github/workflows/ci.yml` lints, validates and smoke-tests the package. `release.yml` (tag `v*`) reuses it and attaches the tarball to a GitHub Release. Deploys are manual: `scripts/sync.sh` on the server.
 - **Pinned Caddy image.** `docker-compose.yml` is the single source of truth for the Caddy image tag (Dependabot bumps it). `_lib.sh:caddy_image`, `sync.sh` validation, `backup.sh`/`restore.sh` and the CI validate step all parse it from there, so never hardcode `caddy:2` elsewhere.
 - **Cert backups.** `backup.sh` streams `tar` of `/data` and `/config` out of the container (via `--volumes-from caddy`) to `cert-backups/` as user-owned 600 files. `restore.sh` runs `compose create`, stops Caddy, wipes the volumes and extracts. CI checks that a restore reproduces the same cert fingerprint.
-- **Scripts.** Every operational script sources `scripts/_lib.sh`, which `cd`s to the package/repo root. `sync.sh` relies on `.MANIFEST` to tell upstream-deleted files apart from server-local sites. It stages inside the root, not `/tmp`, so docker can bind-mount the staging dir (Colima only shares `$HOME`). Its body runs as `main "$@"; exit`, because it overwrites itself.
+- **Scripts.** Every operational script sources `scripts/_lib.sh`, which `cd`s to the package/repo root. `sync.sh` relies on `.MANIFEST` to tell upstream-deleted files apart from server-local files (every site is server-local, so sync always keeps them). It stages inside the root, not `/tmp`, so docker can bind-mount the staging dir (Colima only shares `$HOME`). Its body runs as `main "$@"; exit`, because it overwrites itself.
 
 ## Commands
 
 ```bash
 docker network create proxy                     # once per host
 docker compose up -d                            # start Caddy
-./scripts/new-site.sh <sub> <container:port>    # scaffold caddy/sites/<sub>.caddy
+./scripts/add-site.sh <sub|domain> <port|container:port>  # create + validate + reload + probe (rolls back on error)
+./scripts/remove-site.sh <sub|domain>           # delete + reload (restores the file if reload fails)
 ./scripts/reload.sh                             # validate + zero-downtime reload
 docker compose logs -f caddy
 

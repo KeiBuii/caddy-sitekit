@@ -15,7 +15,9 @@ tarball="$name-$version.tar.gz"
 rm -rf dist
 mkdir -p "$stage/scripts"
 cp -R docker-compose.yml .env.example README.md caddy "$stage/"
-mkdir -p "$stage/caddy/sites" # git không giữ thư mục rỗng; server cần nó cho new-site.sh
+# Repo là template: không bao giờ đóng gói site (kể cả site test còn sót trên máy build)
+rm -rf "$stage/caddy/sites"
+mkdir -p "$stage/caddy/sites"
 for f in scripts/*.sh; do
   [[ " ${EXCLUDE[*]} " == *" $(basename "$f") "* ]] && continue
   cp "$f" "$stage/scripts/"

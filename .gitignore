@@ -5,7 +5,7 @@
 dist/
 .backup/
 cert-backups/
-# site demo chép vào khi test local, đừng commit
-caddy/sites/whoami.caddy
+# Repo là template: site chỉ tồn tại trên server (tạo bằng scripts/add-site.sh)
+caddy/sites/
 # script riêng trên máy (VD setup-oracle.sh), không commit
 local/
