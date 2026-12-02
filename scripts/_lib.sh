@@ -22,7 +22,9 @@ get_env() {
 set_env() {
   local tmp
   tmp="$(mktemp)"
-  awk -v k="$1" -v v="$2" '
+  # Pass key/value via the environment: awk -v would interpret backslash escapes
+  K="$1" V="$2" awk '
+    BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
     index($0, k "=") == 1 { print k "=" v; done = 1; next }
     { print }
     END { if (!done) print k "=" v }
@@ -33,7 +35,7 @@ set_env() {
 
 # valid_domain / valid_email <value> → exit 0 if valid (domain must be lowercase)
 valid_domain() { [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; }
-valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
+valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ && "$1" != *[\\\"\']* ]]; }
 
 need_running() {
   [[ "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null)" == true ]] \

@@ -9,6 +9,7 @@ source "$(dirname "$0")/_lib.sh"
 
 dir="${BACKUP_DIR:-$ROOT/cert-backups}"
 keep="${BACKUP_KEEP:-14}"
+[[ "$keep" =~ ^[1-9][0-9]*$ ]] || die "BACKUP_KEEP must be a positive number (got: $keep)"
 docker inspect caddy >/dev/null 2>&1 || die "No caddy container yet — run ./scripts/start.sh first"
 
 umask 077

@@ -13,7 +13,7 @@
 #                             # Contents: Read-only
 #   GH_REPO=owner/caddy-sitekit   # defaults to the REPO file in the package
 #
-# Kept: .env, .sync.env, sites created on the server (not in the package).
+# Kept: .env, .sync.env, and every server-only file under caddy/ (sites, local/, your snippets).
 # Removed: files present in the old version but dropped by the new one. The old version is backed up to .backup/.
 
 # Make a file path absolute before _lib.sh cds into the root folder
@@ -111,15 +111,15 @@ main() {
   old_ver="$(cat VERSION 2>/dev/null || echo '?')"
   new_ver="$(cat "$new/VERSION")"
 
-  # Server-created sites = in caddy/sites but not part of the old version.
-  # Copy them into the new version so they are validated together.
-  for f in caddy/sites/*.caddy; do
-    [[ -e "$f" ]] || continue
+  # Server-only files = anything under caddy/ (sites, local/, your own snippets) that is not
+  # part of the old version. Copy them into the new version so they are validated together.
+  while IFS= read -r f; do
     if [[ -f .MANIFEST ]] && grep -qxF "$f" .MANIFEST; then continue; fi
     [[ -e "$new/$f" ]] && continue
-    log "Keeping server site: $f"
-    cp "$f" "$new/$f"
-  done
+    log "Keeping server file: $f"
+    mkdir -p "$new/$(dirname "$f")"
+    cp -p "$f" "$new/$f"
+  done < <(find caddy -type f | LC_ALL=C sort)
 
   log "Validating config $new_ver"
   validate_config "$new" || die "New config is invalid — keeping $old_ver"

@@ -12,12 +12,15 @@ need_env
 tar -tzf "$file" >/dev/null 2>&1 || die "Corrupt backup file: $file"
 
 ensure_network
-docker compose create >/dev/null 2>&1 # new VM: create the container + volumes if missing
+docker compose create >/dev/null # new VM: create the container + volumes if missing
 docker compose stop
+# Whatever happens next, start Caddy again on exit
+trap 'docker compose up -d >/dev/null 2>&1 || true' EXIT
 
 log "Restoring from $(basename "$file")"
 docker run --rm -i --volumes-from caddy "$(caddy_image)" \
-  sh -c 'find /data /config -mindepth 1 -delete && tar -xzf - -C /' <"$file"
+  sh -c 'find /data /config -mindepth 1 -delete && tar -xzf - -C /' <"$file" \
+  || die "Restore failed — Caddy is restarting and will re-issue certificates as needed"
 
 docker compose up -d
 log "Done — check: ./scripts/logs.sh"

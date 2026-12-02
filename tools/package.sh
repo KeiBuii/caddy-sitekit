@@ -15,8 +15,9 @@ tarball="$name-$version.tar.gz"
 rm -rf dist
 mkdir -p "$stage/scripts"
 cp -R docker-compose.yml .env.example README.md LICENSE caddy "$stage/"
-# Sites live only on the server: never package them (not even test sites left on the build machine)
-rm -rf "$stage/caddy/sites"
+# Sites and local config live only on the server: never package them
+# (not even test files left on the build machine)
+rm -rf "$stage/caddy/sites" "$stage/caddy/local"
 mkdir -p "$stage/caddy/sites"
 for f in scripts/*.sh; do
   [[ " ${EXCLUDE[*]} " == *" $(basename "$f") "* ]] && continue
@@ -31,7 +32,9 @@ echo "$version" >"$stage/VERSION"
 # File list of this version — sync.sh uses it to detect files dropped by a later version
 (cd "$stage" && find . -type f ! -name .MANIFEST | sed 's|^\./||' | LC_ALL=C sort) >"$stage/.MANIFEST"
 
-COPYFILE_DISABLE=1 tar -C dist -czf "dist/$tarball" "$name"
+# Store files as root:root so extracting as root doesn't leave a stray uid (GNU tar vs bsdtar flags)
+if tar --version 2>/dev/null | grep -q GNU; then owner=(--owner=0 --group=0 --numeric-owner); else owner=(--uid 0 --gid 0); fi
+COPYFILE_DISABLE=1 tar "${owner[@]}" -C dist -czf "dist/$tarball" "$name"
 if command -v sha256sum >/dev/null; then
   (cd dist && sha256sum "$tarball" >"$tarball.sha256")
 else

@@ -54,6 +54,10 @@ jobs:
           # The demo site isn't in the package -> copy it in like a server-created site
           # (sync.sh must keep it)
           cp "$GITHUB_WORKSPACE/examples/whoami/whoami.caddy" caddy/sites/
+          # Server-only local snippet + a site using it: sync.sh must keep and validate both
+          mkdir -p caddy/local
+          printf '(localtest) {\n\theader X-Local-Test yes\n}\n' > caddy/local/test.caddy
+          printf 'bar.{$DOMAIN} {\n\timport localtest\n\treverse_proxy whoami:80\n}\n' > caddy/sites/bar.caddy
 
           ./scripts/init.sh localhost ci@example.com   # create .env + start
           docker compose -f "$GITHUB_WORKSPACE/examples/whoami/docker-compose.yml" up -d
@@ -81,6 +85,8 @@ jobs:
           ./scripts/status.sh
           ./scripts/sync.sh "$tarball"
           check
+          test -f caddy/local/test.caddy
+          curl -fsSkI --resolve bar.localhost:443:127.0.0.1 https://bar.localhost | grep -qi '^x-local-test: yes'
 
           # Back up, wipe the volumes (simulates a new VM) -> restore -> must serve the same cert
           before="$(fingerprint)"
