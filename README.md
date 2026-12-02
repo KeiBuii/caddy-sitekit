@@ -25,11 +25,12 @@ Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api
 
 **1. Network and DNS**
 - Open TCP 80, 443 (and UDP 443 for HTTP/3) in your cloud provider's firewall (e.g. Oracle: VCN → Security List) **and** on the VM (e.g. `firewalld`).
-- DNS: `A @` and `A *` records pointing to the server's public IP.
+- DNS: `A @` and `A *` records pointing to the server's public IP. No domain? A free [DuckDNS](https://www.duckdns.org) name works too: point `name.duckdns.org` at the server and every `*.name.duckdns.org` follows (use `name.duckdns.org` as the domain in `init.sh`).
 
 **2. Server requirements**
 - Docker CE + `docker-compose-plugin`, user in the `docker` group
 - `curl`, `python3` (preinstalled on Rocky/RHEL since `dnf` depends on it)
+- Optional: `bash-completion` (`sudo dnf -y install bash-completion`) for Tab completion of `csk`
 
 **3. Download a release and start**
 ```bash
@@ -76,7 +77,7 @@ csk add-site blog ghost:2368     # → https://blog.example.com
 | `csk add-site <sub\|domain> <port\|container:port>` | Add a site: create, validate, reload, probe (removes the file on error) |
 | `csk remove-site <sub\|domain>` | Remove a site and reload (restores the file on error) |
 | `csk status` | Version, container status, list of sites |
-| `csk logs [n]` | Show Caddy logs |
+| `csk logs [n]` | Follow Caddy logs, starting from the last `n` lines (default 100); Ctrl+C to quit |
 | `csk start` / `csk stop` | Start (creates the `proxy` network if missing) / stop (keeps certificates) |
 | `csk restart` | Recreate the container, re-read `.env` (a few seconds of downtime) |
 | `csk reload` | Validate + reload `caddy/`, zero downtime |
@@ -117,7 +118,7 @@ Want to customize the shared config (`caddy/Caddyfile`, `caddy/snippets/`, the i
 - Push/PR to `main` → **CI**: `bash -n`, ShellCheck, Caddyfile + compose validation, packaging, then a smoke test of the real package: `init` → `csk` from another folder + tab-completion → HTTPS → `add-site` → `remove-site` → `sync` → backup → wipe volumes → restore → same certificate check → stop.
 - Push a `v*` tag (semver, commit must be on `main`) → **Release**: runs CI, then creates a GitHub Release with `caddy-sitekit-<tag>.tar.gz` + `.sha256`.
 - **Dependabot** opens weekly PRs for new Caddy and GitHub Action versions.
-- Deploying to the server is manual (`sync.sh`).
+- Deploying to the server is manual (`csk sync`).
 
 The package contains `docker-compose.yml`, `.env.example`, `caddy/` (no sites or local config), `scripts/`, `README.md`, `LICENSE`, `VERSION`, `.MANIFEST`, and `REPO` (written by CI builds; for a local build set `GH_REPO` in `.sync.env`). Build one locally with `tools/package.sh`.
 
@@ -130,7 +131,7 @@ Recommended GitHub settings (one-time, manual):
 
 | | caddy-sitekit | [caddy-docker-proxy](https://github.com/lucaslorentz/caddy-docker-proxy) | Traefik / nginx-proxy |
 |---|---|---|---|
-| Site config | Caddyfile per site, one `add-site.sh` command | Labels in each app's compose | Labels / environment variables |
+| Site config | Caddyfile per site, one `csk add-site` command | Labels in each app's compose | Labels / environment variables |
 | Docker socket in the public container | **No** | Required | Required when using labels |
 | Validation + rollback on config changes | Yes | Skips invalid sites | Varies |
 | Versioned releases | Tarball + checksum | — | — |
@@ -140,11 +141,11 @@ Pick caddy-sitekit if you want an explicit, safer proxy (no exposed Docker socke
 
 ## Long-term operation
 
-**Certificate backups (optional).** If the `caddy_data` volume is lost, Caddy simply re-issues certificates (well below Let's Encrypt's 50 certificates/week/domain limit), so scheduled backups aren't needed. When **moving to a new VM**: run `backup.sh` on the old VM → copy the file → run `restore.sh <file>` on the new VM **before** switching DNS. Backups contain private keys: keep them at mode 600 and never commit them.
+**Certificate backups (optional).** If the `caddy_data` volume is lost, Caddy simply re-issues certificates (well below Let's Encrypt's 50 certificates/week/domain limit), so scheduled backups aren't needed. When **moving to a new VM**: run `csk backup` on the old VM → copy the file → run `csk restore <file>` on the new VM **before** switching DNS. Backups contain private keys: keep them at mode 600 and never commit them.
 
-**Sites and `.env` exist only on the server**, so enable backups for the whole VM (e.g. Oracle: Boot Volume → Backup Policy; Always Free includes 5 backups). Each `sync.sh` run also saves `caddy/` (including sites) to `.backup/`.
+**Sites and `.env` exist only on the server**, so enable backups for the whole VM (e.g. Oracle: Boot Volume → Backup Policy; Always Free includes 5 backups). Each `csk sync` run also saves `caddy/` (including sites) to `.backup/`.
 
-**Upgrading Caddy.** The image is pinned in `docker-compose.yml` (e.g. `caddy:2.11.9`). Flow: Dependabot PR → CI → merge → tag a release → `sync.sh`. A new image means the container is recreated, with a few seconds of downtime.
+**Upgrading Caddy.** The image is pinned in `docker-compose.yml` (e.g. `caddy:2.11.9`). Flow: Dependabot PR → CI → merge → tag a release → `csk sync`. A new image means the container is recreated, with a few seconds of downtime.
 
 **Monitoring.** Use a service outside the VM (UptimeRobot, Uptime Kuma on another machine): an HTTP(S) monitor per site and an **SSL certificate expiry** alert (e.g. 14 days before; Caddy renews ~30 days ahead, so the alert firing means renewal is failing).
 
@@ -162,6 +163,7 @@ docker compose -f examples/whoami/docker-compose.yml up -d
 ./scripts/add-site.sh whoami 80
 curl -k https://whoami.localhost
 ```
+`init.sh` also points `~/.local/bin/csk` at this checkout. To keep an existing `csk` untouched, run it with `CSK_BIN_DIR` set to another folder.
 
 ## Layout
 
@@ -169,7 +171,7 @@ curl -k https://whoami.localhost
 - `caddy/snippets/`: reusable config shipped with the package (`common`: compression, security headers, logs)
 - `caddy/local/`: your server-only config, e.g. basic-auth credentials (gitignored, never packaged, kept by `sync.sh`)
 - `caddy/sites/`: one `*.caddy` file per site, **server only** (gitignored, never packaged)
-- `scripts/`: operational scripts (shipped in the package)
+- `scripts/`: operational scripts (shipped in the package); `scripts/csk.sh` is the `csk` command
 - `examples/whoami/`: demo app + sample site file for testing
 - `tools/package.sh`: packaging; `.github/`: CI, Release, Dependabot
 

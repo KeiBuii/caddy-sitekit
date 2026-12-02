@@ -29,11 +29,12 @@ A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It 
 csk <command> [args]                            # any script below from any folder (csk help; ./scripts/csk.sh install)
 ./scripts/add-site.sh <sub|domain> <port|container:port>  # create + validate + reload + probe (rolls back on error)
 ./scripts/remove-site.sh <sub|domain>           # delete + reload (restores the file if reload fails)
-./scripts/start.sh | stop.sh | restart.sh | reload.sh | status.sh | logs.sh
+./scripts/start.sh | stop.sh | restart.sh | reload.sh | status.sh | logs.sh   # logs.sh follows (-f): don't run it unattended
 ./scripts/update-domain.sh <domain> [email]     # validate, recreate, revert on failure
 ./scripts/sync.sh [tag|file.tar.gz]             # update an installed package from a release
 
-# Local end-to-end test (Colima): sites are server-only and gitignored
+# Local end-to-end test (Colima): sites are server-only and gitignored.
+# init.sh repoints ~/.local/bin/csk at this checkout; set CSK_BIN_DIR (and BASH_COMPLETION_USER_DIR) to a temp folder to avoid that
 ./scripts/init.sh localhost you@example.com
 docker compose -f examples/whoami/docker-compose.yml up -d
 ./scripts/add-site.sh whoami 80
