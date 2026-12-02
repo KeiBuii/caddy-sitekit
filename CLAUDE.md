@@ -19,12 +19,14 @@ A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It 
 - **Packaging / CI.** `tools/package.sh [version]` builds `dist/caddy-sitekit-<version>.tar.gz` from compose, `.env.example`, README, `caddy/` and `scripts/*.sh` minus its `EXCLUDE` list (a safeguard: the server setup script is kept outside git in the gitignored `local/` and must never ship). It also writes `VERSION`, `REPO` (from `GITHUB_REPOSITORY`) and `.MANIFEST`. `.github/workflows/ci.yml` lints, validates and smoke-tests the package. `release.yml` (tag `v*`) reuses it and attaches the tarball to a GitHub Release. Deploys are manual: `scripts/sync.sh` on the server.
 - **Pinned Caddy image.** `docker-compose.yml` is the single source of truth for the Caddy image tag (Dependabot bumps it). `_lib.sh:caddy_image`, `sync.sh` validation, `backup.sh`/`restore.sh` and the CI validate step all parse it from there, so never hardcode `caddy:2` elsewhere.
 - **Cert backups.** `backup.sh` streams `tar` of `/data` and `/config` out of the container (via `--volumes-from caddy`) to `cert-backups/` as user-owned 600 files. `restore.sh` runs `compose create`, stops Caddy, wipes the volumes and extracts. CI checks that a restore reproduces the same cert fingerprint.
+- **`csk` CLI.** `scripts/csk.sh` dispatches `csk <cmd> [args]` to `scripts/<cmd>.sh` (names must match `^[a-z][a-z-]*$`, so no `_lib`/paths). `init.sh` runs `csk.sh install`: a symlink `${CSK_BIN_DIR:-~/.local/bin}/csk` → `scripts/csk.sh` plus a bash-completion file in `~/.local/share/bash-completion/completions/`. It resolves its own symlink by hand to find `scripts/`, and must **not** source `_lib.sh` or `cd` before `exec`, because `sync.sh`/`restore.sh` resolve relative file arguments against the caller's folder. Because it is a symlink into the package, `sync.sh` updates it for free. New `scripts/*.sh` become `csk` commands automatically; line 2 of each script is its `csk help` description. Beware `cmd | grep -q` under `pipefail` (SIGPIPE → exit 141).
 - **Scripts.** Every operational script sources `scripts/_lib.sh`, which `cd`s to the package/repo root. `sync.sh` relies on `.MANIFEST` to tell upstream-deleted files apart from server-local files (every site is server-local, so sync always keeps them). It stages inside the root, not `/tmp`, so docker can bind-mount the staging dir (Colima only shares `$HOME`). Its body runs as `main "$@"; exit`, because it overwrites itself.
 
 ## Commands
 
 ```bash
-./scripts/init.sh [domain] [email]              # first-time: create .env (prompts if no args), validate, start
+./scripts/init.sh [domain] [email]              # first-time: create .env (prompts if no args), validate, start, install csk
+csk <command> [args]                            # any script below from any folder (csk help; ./scripts/csk.sh install)
 ./scripts/add-site.sh <sub|domain> <port|container:port>  # create + validate + reload + probe (rolls back on error)
 ./scripts/remove-site.sh <sub|domain>           # delete + reload (restores the file if reload fails)
 ./scripts/start.sh | stop.sh | restart.sh | reload.sh | status.sh | logs.sh

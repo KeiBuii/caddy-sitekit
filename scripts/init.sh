@@ -2,6 +2,7 @@
 # First-time setup: create .env, then start Caddy.
 # Usage: ./scripts/init.sh <domain> <email>   e.g. ./scripts/init.sh example.com you@example.com
 #        ./scripts/init.sh                    → prompts for the domain and email
+# Also installs the `csk` command (~/.local/bin/csk) with tab-completion.
 # Stops if .env already exists (never overwrites) — use ./scripts/update-domain.sh to change the domain.
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
@@ -51,4 +52,6 @@ if ! validate_config "$ROOT"; then
 fi
 
 "$ROOT/scripts/start.sh"
-log "Next: put your app on the proxy network, then ./scripts/add-site.sh <sub> <container:port>"
+# Put `csk` on PATH (+ tab-completion). Caddy is already running, so a failure here is only a warning.
+"$ROOT/scripts/csk.sh" install || log "Warning: could not install the csk command — retry: ./scripts/csk.sh install"
+log "Next: put your app on the proxy network, then: csk add-site <sub> <container:port>"

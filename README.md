@@ -12,7 +12,7 @@ Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api
 ## Features
 
 - **Automatic HTTPS** per subdomain (Let's Encrypt, falls back to ZeroSSL when needed), HTTP/3.
-- **One-command site management**: `add-site.sh blog ghost:2368` creates the site, validates, reloads with zero downtime and probes it; rolls back on error.
+- **`csk` command, from any folder, with tab-completion**: `csk add-site blog ghost:2368` creates the site, validates, reloads with zero downtime and probes it; rolls back on error.
 - **Sites live only on the server**: they are created with `add-site.sh` and never committed or packaged.
 - **Versioned releases**: a `v*` tag produces a GitHub Release with a tarball + `.sha256`.
 - **Safe updates** with `sync.sh`: checksum verification, validation before applying, backups, rollback by tag, zero-downtime reload.
@@ -38,9 +38,11 @@ curl -fsSL --remote-name-all \
   https://github.com/KeiBuii/caddy-sitekit/releases/download/$V/caddy-sitekit-$V.tar.gz{,.sha256}
 sha256sum -c caddy-sitekit-$V.tar.gz.sha256
 tar -xzf caddy-sitekit-$V.tar.gz && cd caddy-sitekit
-./scripts/init.sh example.com you@example.com   # creates .env and starts Caddy
+./scripts/init.sh example.com you@example.com   # creates .env, starts Caddy, installs `csk`
 ```
 Run `./scripts/init.sh` without arguments to be prompted for the domain and email instead.
+
+`init.sh` also installs the **`csk`** command (a symlink in `~/.local/bin`) with tab-completion. Open a new shell, and from then on `csk <command>` works from any folder.
 
 **4. Put your app on the `proxy` network** (in the app's `docker-compose.yml`, **without** `ports`):
 ```yaml
@@ -61,47 +63,50 @@ networks:
 
 **5. Add a site**
 ```bash
-./scripts/add-site.sh blog ghost:2368     # → https://blog.example.com
+csk add-site blog ghost:2368     # → https://blog.example.com
 ```
 
 ## Commands
 
-Run inside the package folder on the server (e.g. `~/caddy-sitekit`). From your machine: `ssh <server> '~/caddy-sitekit/scripts/add-site.sh blog ghost:2368'`.
+`csk <command> [args]` runs `scripts/<command>.sh` from any folder; `csk help` lists the commands and Tab completes them (and site names for `remove-site`). Calling the scripts directly still works: `csk add-site ...` is the same as `./scripts/add-site.sh ...` inside the package folder. From your machine: `ssh <server> 'csk add-site blog ghost:2368'`.
 
 | Command | What it does |
 |---|---|
-| `./scripts/init.sh [domain] [email]` | First-time setup: create `.env` (prompts if no arguments), validate, start. Refuses to overwrite an existing `.env` |
-| `./scripts/add-site.sh <sub\|domain> <port\|container:port>` | Add a site: create, validate, reload, probe (removes the file on error) |
-| `./scripts/remove-site.sh <sub\|domain>` | Remove a site and reload (restores the file on error) |
-| `./scripts/status.sh` | Version, container status, list of sites |
-| `./scripts/logs.sh [n]` | Show Caddy logs |
-| `./scripts/start.sh` / `stop.sh` | Start (creates the `proxy` network if missing) / stop (keeps certificates) |
-| `./scripts/restart.sh` | Recreate the container, re-read `.env` (a few seconds of downtime) |
-| `./scripts/reload.sh` | Validate + reload `caddy/`, zero downtime |
-| `./scripts/update-domain.sh <domain> [email]` | Change the base domain / ACME email: validates first, restores on failure |
-| `./scripts/sync.sh [tag\|file.tar.gz]` | Update to the latest release / a specific tag / a local file |
-| `./scripts/backup.sh` / `restore.sh <file>` | Back up / restore certificates (for VM migrations) |
+| `./scripts/init.sh [domain] [email]` | First-time setup: create `.env` (prompts if no arguments), validate, start, install `csk`. Refuses to overwrite an existing `.env` |
+| `csk add-site <sub\|domain> <port\|container:port>` | Add a site: create, validate, reload, probe (removes the file on error) |
+| `csk remove-site <sub\|domain>` | Remove a site and reload (restores the file on error) |
+| `csk status` | Version, container status, list of sites |
+| `csk logs [n]` | Show Caddy logs |
+| `csk start` / `csk stop` | Start (creates the `proxy` network if missing) / stop (keeps certificates) |
+| `csk restart` | Recreate the container, re-read `.env` (a few seconds of downtime) |
+| `csk reload` | Validate + reload `caddy/`, zero downtime |
+| `csk update-domain <domain> [email]` | Change the base domain / ACME email: validates first, restores on failure |
+| `csk sync [tag\|file.tar.gz]` | Update to the latest release / a specific tag / a local file |
+| `csk backup` / `csk restore <file>` | Back up / restore certificates (for VM migrations) |
+| `csk help` / `csk install` | List commands / (re)install `csk` and its tab-completion |
 
-`add-site.sh`:
+`add-site`:
 ```bash
-./scripts/add-site.sh blog ghost:2368         # blog.<DOMAIN> → container ghost, port 2368
-./scripts/add-site.sh blog 2368               # port only → container named like the subdomain (blog:2368)
-./scripts/add-site.sh api.other.com api:8080  # contains a dot → full domain, DOMAIN is not appended
-./scripts/add-site.sh example.com web:80      # the bare (apex) domain itself
+csk add-site blog ghost:2368         # blog.<DOMAIN> → container ghost, port 2368
+csk add-site blog 2368               # port only → container named like the subdomain (blog:2368)
+csk add-site api.other.com api:8080  # contains a dot → full domain, DOMAIN is not appended
+csk add-site example.com web:80      # the bare (apex) domain itself
 ```
-The script warns when the container doesn't exist or isn't on the `proxy` network (the most common cause of 502s).
+It warns when the container doesn't exist or isn't on the `proxy` network (the most common cause of 502s).
 
 ## Updating
 
 ```bash
-./scripts/sync.sh            # latest release
-./scripts/sync.sh v1.2.0     # a specific tag — also how you roll back
+csk sync            # latest release
+csk sync v1.2.0     # a specific tag — also how you roll back
 ```
-`sync.sh` verifies the `.sha256` checksum, validates the new config **together with your server files** (if validation fails, nothing changes), backs up the current version to `.backup/` (keeps 5), preserves `.env`, `.sync.env` and **everything you created under `caddy/`** (sites, `caddy/local/`, your own snippets), and removes files the new version dropped. If a step fails after the new files are in place (e.g. `docker compose up`), roll back with `./scripts/sync.sh <previous tag>`.
+`sync.sh` verifies the `.sha256` checksum, validates the new config **together with your server files** (if validation fails, nothing changes), backs up the current version to `.backup/` (keeps 5), preserves `.env`, `.sync.env` and **everything you created under `caddy/`** (sites, `caddy/local/`, your own snippets), and removes files the new version dropped. If a step fails after the new files are in place (e.g. `docker compose up`), roll back with `csk sync <previous tag>`.
+
+Installed before `csk` existed (v0.1.x)? Update once with `./scripts/sync.sh`, then run `./scripts/csk.sh install`.
 
 For a **private** repo you need a token: create a fine-grained PAT (this repo only, `Contents: Read-only`), then
 `printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env`.
-Or download on your machine with `gh release download <tag> -p 'caddy-sitekit-*'`, `scp` it over and run `./scripts/sync.sh <file.tar.gz>`.
+Or download on your machine with `gh release download <tag> -p 'caddy-sitekit-*'`, `scp` it over and run `csk sync <file.tar.gz>`.
 
 ## Your own build
 
@@ -109,7 +114,7 @@ Want to customize the shared config (`caddy/Caddyfile`, `caddy/snippets/`, the i
 
 ## CI/CD
 
-- Push/PR to `main` → **CI**: `bash -n`, ShellCheck, Caddyfile + compose validation, packaging, then a smoke test of the real package: `init` → HTTPS → `add-site` → `remove-site` → `sync` → backup → wipe volumes → restore → same certificate check → stop.
+- Push/PR to `main` → **CI**: `bash -n`, ShellCheck, Caddyfile + compose validation, packaging, then a smoke test of the real package: `init` → `csk` from another folder + tab-completion → HTTPS → `add-site` → `remove-site` → `sync` → backup → wipe volumes → restore → same certificate check → stop.
 - Push a `v*` tag (semver, commit must be on `main`) → **Release**: runs CI, then creates a GitHub Release with `caddy-sitekit-<tag>.tar.gz` + `.sha256`.
 - **Dependabot** opens weekly PRs for new Caddy and GitHub Action versions.
 - Deploying to the server is manual (`sync.sh`).
@@ -182,7 +187,7 @@ curl -k https://whoami.localhost
   }
   EOF
   ```
-  Add `import admin_auth` to the site file in `caddy/sites/`, then `./scripts/reload.sh`.
+  Add `import admin_auth` to the site file in `caddy/sites/`, then `csk reload`.
 
 ## License
 

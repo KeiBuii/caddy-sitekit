@@ -44,7 +44,7 @@ jobs:
       - name: Package must not contain setup-oracle.sh
         run: "! tar -tzf dist/caddy-sitekit-*.tar.gz | grep -q setup-oracle"
 
-      # Smoke-test the real package: init -> HTTPS -> add/remove site -> sync -> backup -> wipe volumes -> restore -> stop
+      # Smoke-test the real package: init -> csk -> HTTPS -> add/remove site -> sync -> backup -> wipe volumes -> restore -> stop
       - name: Smoke test
         run: |
           set -euo pipefail
@@ -59,7 +59,19 @@ jobs:
           printf '(localtest) {\n\theader X-Local-Test yes\n}\n' > caddy/local/test.caddy
           printf 'bar.{$DOMAIN} {\n\timport localtest\n\treverse_proxy whoami:80\n}\n' > caddy/sites/bar.caddy
 
-          ./scripts/init.sh localhost ci@example.com   # create .env + start
+          ./scripts/init.sh localhost ci@example.com   # create .env + start + install csk
+          # csk: installed by init as a symlink, must work from any folder
+          export PATH="$HOME/.local/bin:$PATH"
+          test -L "$HOME/.local/bin/csk"
+          test -f "$HOME/.local/share/bash-completion/completions/csk"
+          (cd / && csk help) | grep add-site >/dev/null
+          for bad in ../x _lib csk nope; do
+            if (cd / && csk "$bad" >/dev/null 2>&1); then echo "csk accepted '$bad'"; exit 1; fi
+          done
+          # Tab-completion: command names, then site names for remove-site
+          bash -c 'source "$HOME/.local/share/bash-completion/completions/csk"
+            COMP_WORDS=(csk ad); COMP_CWORD=1; _csk; [[ "${COMPREPLY[*]}" == add-site ]]
+            COMP_WORDS=(csk remove-site wh); COMP_CWORD=2; _csk; [[ "${COMPREPLY[*]}" == whoami ]]'
           docker compose -f "$GITHUB_WORKSPACE/examples/whoami/docker-compose.yml" up -d
 
           check() {
@@ -75,15 +87,16 @@ jobs:
               | openssl x509 -noout -fingerprint -sha256
           }
           check
-          # add-site.sh: one command adds a site that must be reachable right away
-          ./scripts/add-site.sh foo whoami:80
+          # add-site: one command adds a site that must be reachable right away (via csk, from another folder)
+          (cd / && csk add-site foo whoami:80)
           curl -fsSk --resolve foo.localhost:443:127.0.0.1 https://foo.localhost | grep -q Hostname
-          ./scripts/remove-site.sh foo
+          (cd / && csk remove-site foo)
           if curl -fsSk --resolve foo.localhost:443:127.0.0.1 https://foo.localhost | grep -q Hostname; then
             echo "foo.localhost is still reachable after remove-site"; exit 1
           fi
           ./scripts/status.sh
-          ./scripts/sync.sh "$tarball"
+          # sync via csk with a path relative to the caller's folder (csk must not change it)
+          (cd "$(dirname "$tarball")" && csk sync "./$(basename "$tarball")")
           check
           test -f caddy/local/test.caddy
           curl -fsSkI --resolve bar.localhost:443:127.0.0.1 https://bar.localhost | grep -qi '^x-local-test: yes'
