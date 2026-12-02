@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Hàm dùng chung cho các script — được source, không chạy trực tiếp.
-# Mọi script chạy từ thư mục gốc (repo hoặc package), dù gọi từ đâu.
+# Shared helpers for all scripts — sourced, not executed directly.
+# Every script runs from the root folder (repo or package), wherever it is called from.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,15 +10,15 @@ log() { printf '>> %s\n' "$*"; }
 die() { printf '!! %s\n' "$*" >&2; exit 1; }
 
 need_env() {
-  [[ -f .env ]] || die "Thiếu .env — chạy: cp .env.example .env && nano .env"
+  [[ -f .env ]] || die "Missing .env — run: ./scripts/init.sh <domain> <email>"
 }
 
-# get_env KEY → in giá trị của KEY trong .env (rỗng nếu không có)
+# get_env KEY → print the value of KEY in .env (empty if missing)
 get_env() {
   sed -n "s/^$1=//p" .env | tail -n1
 }
 
-# set_env KEY VALUE → sửa (hoặc thêm) dòng KEY=VALUE trong .env
+# set_env KEY VALUE → update (or append) the KEY=VALUE line in .env
 set_env() {
   local tmp
   tmp="$(mktemp)"
@@ -27,27 +27,31 @@ set_env() {
     { print }
     END { if (!done) print k "=" v }
   ' .env >"$tmp"
-  cat "$tmp" >.env # ghi đè nội dung, giữ nguyên quyền/owner của .env
+  cat "$tmp" >.env # overwrite contents, keep .env permissions/owner
   rm -f "$tmp"
 }
 
+# valid_domain / valid_email <value> → exit 0 if valid (domain must be lowercase)
+valid_domain() { [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; }
+valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
+
 ensure_network() {
   docker network inspect proxy >/dev/null 2>&1 || {
-    log "Tạo network proxy"
+    log "Creating network proxy"
     docker network create proxy >/dev/null
   }
 }
 
-# caddy_image [thư mục gốc] → image Caddy khai báo trong docker-compose.yml
+# caddy_image [root dir] → the Caddy image declared in docker-compose.yml
 caddy_image() {
   local img
   img="$(sed -n 's/^[[:space:]]*image:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "${1:-.}/docker-compose.yml" | head -n1)"
-  [[ -n "$img" ]] || die "Không đọc được image trong ${1:-.}/docker-compose.yml"
+  [[ -n "$img" ]] || die "Cannot read the image from ${1:-.}/docker-compose.yml"
   echo "$img"
 }
 
-# validate_config <thư mục gốc package> → kiểm tra caddy/ bằng container tạm,
-# dùng đúng image mà package đó khai báo
+# validate_config <package root dir> → validate caddy/ in a throwaway container,
+# using the exact image that package declares
 validate_config() {
   local out img
   img="$(caddy_image "$1")"

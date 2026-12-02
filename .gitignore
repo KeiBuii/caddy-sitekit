@@ -5,7 +5,7 @@
 dist/
 .backup/
 cert-backups/
-# Site chỉ tồn tại trên server (tạo bằng scripts/add-site.sh), không commit
+# Sites exist only on the server (created with scripts/add-site.sh); never commit them
 caddy/sites/
-# script riêng trên máy (VD setup-oracle.sh), không commit
+# Private local scripts (e.g. setup-oracle.sh); never commit them
 local/

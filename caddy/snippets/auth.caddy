@@ -1,5 +1,5 @@
-# Dùng trong site: import admin_auth
-# Tạo hash: docker exec -it caddy caddy hash-password
+# Use in a site: import admin_auth
+# Create a hash: docker exec -it caddy caddy hash-password
 (admin_auth) {
 	basic_auth {
 		admin $2a$14$REPLACE_WITH_REAL_HASH

@@ -1,5 +1,5 @@
-# Tự mở PR khi có bản mới: image Caddy trong docker-compose.yml và các GitHub Action.
-# PR đi qua CI như mọi thay đổi khác; merge rồi tag release để lên server.
+# Open PRs for new versions: the Caddy image in docker-compose.yml and GitHub Actions.
+# PRs go through CI like any other change; merge, then tag a release to reach servers.
 version: 2
 updates:
   - package-ecosystem: docker-compose

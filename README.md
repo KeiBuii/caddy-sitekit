@@ -38,9 +38,9 @@ curl -fsSL --remote-name-all \
   https://github.com/KeiBuii/caddy-sitekit/releases/download/$V/caddy-sitekit-$V.tar.gz{,.sha256}
 sha256sum -c caddy-sitekit-$V.tar.gz.sha256
 tar -xzf caddy-sitekit-$V.tar.gz && cd caddy-sitekit
-cp .env.example .env && nano .env     # DOMAIN=example.com, ACME_EMAIL=you@example.com
-./scripts/start.sh
+./scripts/init.sh example.com you@example.com   # creates .env and starts Caddy
 ```
+Run `./scripts/init.sh` without arguments to be prompted for the domain and email instead.
 
 **4. Put your app on the `proxy` network** (in the app's `docker-compose.yml`, **without** `ports`):
 ```yaml
@@ -70,6 +70,7 @@ Run inside the package folder on the server (e.g. `~/caddy-sitekit`). From your 
 
 | Command | What it does |
 |---|---|
+| `./scripts/init.sh [domain] [email]` | First-time setup: create `.env` (prompts if no arguments), validate, start. Refuses to overwrite an existing `.env` |
 | `./scripts/add-site.sh <sub\|domain> <port\|container:port>` | Add a site: create, validate, reload, probe (removes the file on error) |
 | `./scripts/remove-site.sh <sub\|domain>` | Remove a site and reload (restores the file on error) |
 | `./scripts/status.sh` | Version, container status, list of sites |
@@ -150,8 +151,7 @@ Pick caddy-sitekit if you want an explicit, safer proxy (no exposed Docker socke
 ## Local development and testing
 
 ```bash
-cp .env.example .env && sed -i '' 's/^DOMAIN=.*/DOMAIN=localhost/' .env   # macOS; drop '' on Linux
-./scripts/start.sh
+./scripts/init.sh localhost you@example.com
 docker compose -f examples/whoami/docker-compose.yml up -d
 ./scripts/add-site.sh whoami 80
 curl -k https://whoami.localhost
@@ -171,7 +171,6 @@ curl -k https://whoami.localhost
 - `docker compose down -v` deletes the certificate volume. Wiping it repeatedly within a week can hit the 5 duplicate certificates/week limit.
 - Container logs are capped at 5 × 10 MB.
 - Password-protect a site: create a hash with `docker exec -it caddy caddy hash-password`, paste it into `caddy/snippets/auth.caddy`, then add `import admin_auth` to the site file.
-- Script messages and code comments are in Vietnamese.
 
 ## License
 

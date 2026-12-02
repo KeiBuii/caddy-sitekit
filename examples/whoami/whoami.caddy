@@ -1,5 +1,5 @@
-# Site demo cho test local và CI — KHÔNG nằm trong caddy/sites/ nên không vào package/production.
-# Dùng: mkdir -p caddy/sites && cp examples/whoami/whoami.caddy caddy/sites/ && ./scripts/reload.sh
+# Demo site for local tests and CI — NOT in caddy/sites/, so it never ships to the package/production.
+# Usage: ./scripts/add-site.sh whoami 80   (or copy this file into caddy/sites/ and ./scripts/reload.sh)
 whoami.{$DOMAIN} {
 	import common
 	reverse_proxy whoami:80

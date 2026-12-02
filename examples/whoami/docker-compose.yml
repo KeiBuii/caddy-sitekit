@@ -1,11 +1,11 @@
-# App demo: mẫu cho mọi app của bạn — join network "proxy", KHÔNG mở ports
+# Demo app: a template for your apps — join the "proxy" network, do NOT publish ports
 services:
   whoami:
     image: traefik/whoami
     container_name: whoami
     restart: unless-stopped
     networks: [proxy]
-    logging: # giới hạn log, tránh đầy ổ đĩa VM
+    logging: # cap logs so they don't fill the VM disk
       driver: json-file
       options:
         max-size: "10m"
