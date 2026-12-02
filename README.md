@@ -131,3 +131,7 @@ Site chỉ nằm trên server nên không có trong git: chúng được backup 
 - Volume `caddy_data` chứa chứng chỉ: không nên xoá bừa (`docker compose down -v` sẽ xoá nó). Mất thì Caddy tự xin lại, nhưng xoá đi xoá lại nhiều lần trong tuần có thể đụng giới hạn 5 cert trùng tên/tuần.
 - Log container giới hạn 5 × 10 MB (`logging` trong compose).
 - Muốn bảo vệ một site bằng mật khẩu: tạo hash bằng `docker exec -it caddy caddy hash-password`, dán vào `caddy/snippets/auth.caddy`, rồi thêm `import admin_auth` vào file site đó.
+
+## License
+
+[MIT](LICENSE) © 2026 Kei Bui

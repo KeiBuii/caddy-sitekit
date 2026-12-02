@@ -14,7 +14,7 @@ tarball="$name-$version.tar.gz"
 
 rm -rf dist
 mkdir -p "$stage/scripts"
-cp -R docker-compose.yml .env.example README.md caddy "$stage/"
+cp -R docker-compose.yml .env.example README.md LICENSE caddy "$stage/"
 # Repo là template: không bao giờ đóng gói site (kể cả site test còn sót trên máy build)
 rm -rf "$stage/caddy/sites"
 mkdir -p "$stage/caddy/sites"
