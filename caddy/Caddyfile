@@ -2,6 +2,9 @@
 	email {$ACME_EMAIL}
 }
 
-# Snippets must be imported before sites
+# Snippets must be imported before sites.
+# local/ holds server-only config (e.g. basic-auth credentials); like sites/ it is never packaged
+# and sync.sh keeps it.
 import snippets/*.caddy
+import local/*.caddy
 import sites/*.caddy

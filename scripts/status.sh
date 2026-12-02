@@ -13,6 +13,7 @@ echo
 echo "Sites:"
 for f in caddy/sites/*.caddy; do
   [[ -e "$f" ]] || continue
-  host="$(grep -m1 '{[[:space:]]*$' "$f" | sed 's/[[:space:]]*{[[:space:]]*$//')"
+  host="$(grep -m1 '{[[:space:]]*$' "$f" | sed 's/[[:space:]]*{[[:space:]]*$//' || true)"
+  [[ -n "$host" ]] || host="$(head -n1 "$f" | cut -d' ' -f1)"
   printf '  https://%-40s (%s)\n' "${host//\{\$DOMAIN\}/$domain}" "$(basename "$f")"
 done

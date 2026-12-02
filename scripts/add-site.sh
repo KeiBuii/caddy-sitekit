@@ -24,14 +24,14 @@ else
 fi
 
 # Upstream: port only → container named after the first label of the name
-if [[ "$target" =~ ^[0-9]+$ ]]; then
+if [[ "$target" =~ ^[1-9][0-9]*$ ]]; then
   container="${name%%.*}"; port="$target"
-elif [[ "$target" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]*):([0-9]+)$ ]]; then
+elif [[ "$target" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]*):([1-9][0-9]*)$ ]]; then
   container="${BASH_REMATCH[1]}"; port="${BASH_REMATCH[2]}"
 else
-  die "Invalid upstream: $target (expected <port> or <container>:<port>)"
+  die "Invalid upstream: $target (expected <port> or <container>:<port>, port without leading zeros)"
 fi
-((port >= 1 && port <= 65535)) || die "Invalid port: $port"
+((${#port} <= 5 && port <= 65535)) || die "Invalid port: $port"
 
 file="caddy/sites/${name}.caddy"
 [[ -e "$file" ]] && die "Site already exists: $file"

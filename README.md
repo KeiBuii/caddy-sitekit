@@ -97,7 +97,7 @@ The script warns when the container doesn't exist or isn't on the `proxy` networ
 ./scripts/sync.sh            # latest release
 ./scripts/sync.sh v1.2.0     # a specific tag — also how you roll back
 ```
-`sync.sh` verifies the `.sha256` checksum, validates the new config **together with your existing sites** (keeps the old version on error), backs up the current version to `.backup/` (keeps 5), preserves `.env`, `.sync.env` and **all sites**, and removes files the new version dropped.
+`sync.sh` verifies the `.sha256` checksum, validates the new config **together with your server files** (if validation fails, nothing changes), backs up the current version to `.backup/` (keeps 5), preserves `.env`, `.sync.env` and **everything you created under `caddy/`** (sites, `caddy/local/`, your own snippets), and removes files the new version dropped. If a step fails after the new files are in place (e.g. `docker compose up`), roll back with `./scripts/sync.sh <previous tag>`.
 
 For a **private** repo you need a token: create a fine-grained PAT (this repo only, `Contents: Read-only`), then
 `printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env`.
@@ -114,7 +114,7 @@ Want to customize the shared config (`caddy/Caddyfile`, `caddy/snippets/`, the i
 - **Dependabot** opens weekly PRs for new Caddy and GitHub Action versions.
 - Deploying to the server is manual (`sync.sh`).
 
-The package contains `docker-compose.yml`, `.env.example`, `caddy/` (no sites), `scripts/`, `README.md`, `LICENSE`, `VERSION`, `REPO`, `.MANIFEST`. Build one locally with `tools/package.sh`.
+The package contains `docker-compose.yml`, `.env.example`, `caddy/` (no sites or local config), `scripts/`, `README.md`, `LICENSE`, `VERSION`, `.MANIFEST`, and `REPO` (written by CI builds; for a local build set `GH_REPO` in `.sync.env`). Build one locally with `tools/package.sh`.
 
 Recommended GitHub settings (one-time, manual):
 1. **Branch ruleset** for `main`: require a pull request, require status checks (`lint`, `package`), block force pushes.
@@ -161,7 +161,8 @@ curl -k https://whoami.localhost
 ## Layout
 
 - `caddy/Caddyfile`: global config, imports `snippets/` then `sites/`
-- `caddy/snippets/`: reusable config (`common`: compression, security headers, logs; `admin_auth`: basic auth)
+- `caddy/snippets/`: reusable config shipped with the package (`common`: compression, security headers, logs)
+- `caddy/local/`: your server-only config, e.g. basic-auth credentials (gitignored, never packaged, kept by `sync.sh`)
 - `caddy/sites/`: one `*.caddy` file per site, **server only** (gitignored, never packaged)
 - `scripts/`: operational scripts (shipped in the package)
 - `examples/whoami/`: demo app + sample site file for testing
@@ -171,7 +172,17 @@ curl -k https://whoami.localhost
 
 - `docker compose down -v` deletes the certificate volume. Wiping it repeatedly within a week can hit the 5 duplicate certificates/week limit.
 - Container logs are capped at 5 × 10 MB.
-- Password-protect a site: create a hash with `docker exec -it caddy caddy hash-password`, paste it into `caddy/snippets/auth.caddy`, then add `import admin_auth` to the site file.
+- Password-protect a site: create a hash with `docker exec -it caddy caddy hash-password`, then put it in a server-only snippet (kept across `sync.sh`):
+  ```bash
+  mkdir -p caddy/local && cat > caddy/local/auth.caddy <<'EOF'
+  (admin_auth) {
+  	basic_auth {
+  		admin <paste-the-hash-here>
+  	}
+  }
+  EOF
+  ```
+  Add `import admin_auth` to the site file in `caddy/sites/`, then `./scripts/reload.sh`.
 
 ## License
 

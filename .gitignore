@@ -5,7 +5,8 @@
 dist/
 .backup/
 cert-backups/
-# Sites exist only on the server (created with scripts/add-site.sh); never commit them
+# Sites and local config exist only on the server; never commit them
 caddy/sites/
+caddy/local/
 # Private local scripts (e.g. setup-oracle.sh); never commit them
 local/

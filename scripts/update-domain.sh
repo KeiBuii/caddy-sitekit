@@ -33,14 +33,15 @@ fi
 log "DOMAIN: ${old:-<empty>} -> $domain${email:+, ACME_EMAIL: $email}"
 
 ensure_network
-docker compose up -d --force-recreate # env is only read when the container is created
-
-# The container must still be running after a few seconds; otherwise revert to the old domain
-sleep 3
-if [[ "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null)" != true ]]; then
+# env is only read when the container is created. If recreating fails, or the container
+# doesn't stay up for a few seconds, revert to the old domain.
+up_ok=1
+docker compose up -d --force-recreate || up_ok=0
+[[ $up_ok == 1 ]] && sleep 3
+if [[ $up_ok == 0 || "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null)" != true ]]; then
   docker compose logs --tail=20 caddy >&2 || true
   restore
-  docker compose up -d --force-recreate
+  docker compose up -d --force-recreate || true
   die "Caddy failed to run with the new domain — reverted to DOMAIN=$old"
 fi
 rm -f "$bak"
