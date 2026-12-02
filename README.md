@@ -87,6 +87,7 @@ Run inside the package folder on the server (e.g. `~/caddy-sitekit`). From your 
 ./scripts/add-site.sh blog ghost:2368         # blog.<DOMAIN> → container ghost, port 2368
 ./scripts/add-site.sh blog 2368               # port only → container named like the subdomain (blog:2368)
 ./scripts/add-site.sh api.other.com api:8080  # contains a dot → full domain, DOMAIN is not appended
+./scripts/add-site.sh example.com web:80      # the bare (apex) domain itself
 ```
 The script warns when the container doesn't exist or isn't on the `proxy` network (the most common cause of 502s).
 
