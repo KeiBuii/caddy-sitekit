@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Khôi phục chứng chỉ từ file của backup.sh (VD: dựng lại VM mới, không phải xin lại cert).
-# Dùng: ./scripts/restore.sh <cert-backups/caddy-data-....tar.gz>
-# Caddy sẽ dừng trong lúc khôi phục; dữ liệu hiện có trong volume bị THAY THẾ.
+# Restore certificates from a backup.sh file (e.g. on a new VM, to avoid re-issuing certs).
+# Usage: ./scripts/restore.sh <cert-backups/caddy-data-....tar.gz>
+# Caddy is stopped during the restore; existing volume data is REPLACED.
 file="${1:-}"
 [[ -f "$file" ]] && file="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
 
@@ -9,15 +9,15 @@ file="${1:-}"
 source "$(dirname "$0")/_lib.sh"
 [[ -f "$file" ]] || die "Usage: $0 <file backup .tar.gz>"
 need_env
-tar -tzf "$file" >/dev/null 2>&1 || die "File backup hỏng: $file"
+tar -tzf "$file" >/dev/null 2>&1 || die "Corrupt backup file: $file"
 
 ensure_network
-docker compose create >/dev/null 2>&1 # VM mới: tạo container + volume nếu chưa có
+docker compose create >/dev/null 2>&1 # new VM: create the container + volumes if missing
 docker compose stop
 
-log "Khôi phục từ $(basename "$file")"
+log "Restoring from $(basename "$file")"
 docker run --rm -i --volumes-from caddy "$(caddy_image)" \
   sh -c 'find /data /config -mindepth 1 -delete && tar -xzf - -C /' <"$file"
 
 docker compose up -d
-log "Xong — kiểm tra: ./scripts/logs.sh"
+log "Done — check: ./scripts/logs.sh"

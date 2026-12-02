@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
-# Cập nhật package lên bản release mới rồi áp dụng (không downtime nếu compose không đổi).
-# Dùng: ./scripts/sync.sh                      # bản release mới nhất
-#       ./scripts/sync.sh v1.2.0               # tag cụ thể (cũng dùng để rollback)
-#       ./scripts/sync.sh ./caddy-sitekit-v1.2.0.tar.gz   # file có sẵn, không cần token
+# Update the package to a new release and apply it (zero downtime unless compose changes).
+# Usage: ./scripts/sync.sh                      # latest release
+#        ./scripts/sync.sh v1.2.0               # a specific tag (also used for rollback)
+#        ./scripts/sync.sh ./caddy-sitekit-v1.2.0.tar.gz   # a local file, no token needed
 #
-# Checksum: bản tải từ GitHub luôn được so với file .sha256 của release (thiếu là dừng).
-# Truyền file thì kiểm tra nếu cạnh nó có <file>.sha256, không có thì cảnh báo rồi bỏ qua.
+# Checksum: downloads from GitHub are always verified against the release's .sha256 (missing → stop).
+# For a local file, it is verified if <file>.sha256 sits next to it; otherwise warn and skip.
 #
-# Tải từ GitHub: repo public không cần cấu hình gì. Tuỳ chọn, file .sync.env (chmod 600)
-# cạnh docker-compose.yml:
-#   GH_TOKEN=github_pat_...   # CHỈ cần khi repo private: fine-grained PAT, chỉ repo này,
-#                             # quyền Contents: Read-only
-#   GH_REPO=owner/caddy-sitekit   # mặc định lấy từ file REPO trong package
+# Downloading from GitHub: public repos need no setup. Optional .sync.env file (chmod 600)
+# next to docker-compose.yml:
+#   GH_TOKEN=github_pat_...   # ONLY for private repos: fine-grained PAT, this repo only,
+#                             # Contents: Read-only
+#   GH_REPO=owner/caddy-sitekit   # defaults to the REPO file in the package
 #
-# Giữ nguyên: .env, .sync.env, site tự tạo trên server (không có trong package).
-# Xoá: file có ở bản cũ nhưng bản mới bỏ đi. Bản cũ được backup vào .backup/.
+# Kept: .env, .sync.env, sites created on the server (not in the package).
+# Removed: files present in the old version but dropped by the new one. The old version is backed up to .backup/.
 
-# Đổi đường dẫn file thành tuyệt đối trước khi _lib.sh cd vào thư mục gốc
+# Make a file path absolute before _lib.sh cds into the root folder
 target="${1:-latest}"
 [[ -f "$target" ]] && target="$(cd "$(dirname "$target")" && pwd)/$(basename "$target")"
 
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 
-# verify_checksum <file> <file .sha256> — dừng nếu mã băm không khớp
+# verify_checksum <file> <.sha256 file> — stop if the hash doesn't match
 verify_checksum() {
   local want got
   want="$(awk 'NR == 1 { print $1 }' "$2")"
@@ -33,11 +33,11 @@ verify_checksum() {
     got="$(shasum -a 256 "$1" | awk '{ print $1 }')"
   fi
   [[ -n "$want" && "$want" == "$got" ]] \
-    || die "Sai checksum — file hỏng hoặc không phải bản đã build (cần ${want:-?}, được $got)"
+    || die "Checksum mismatch — the file is corrupt or not the released build (expected ${want:-?}, got $got)"
   log "Checksum OK"
 }
 
-download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
+download() { # download <tag|latest> <tarball dest> <.sha256 dest>
   if [[ -f .sync.env ]]; then
     set -a
     # shellcheck disable=SC1091
@@ -45,49 +45,49 @@ download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
     set +a
   fi
   local repo="${GH_REPO:-$(cat REPO 2>/dev/null || true)}"
-  [[ -n "$repo" ]] || die "Thiếu GH_REPO trong .sync.env"
-  # Đọc JSON bằng python3: có sẵn trên Rocky (dnf chạy bằng Python), khỏi cài jq
+  [[ -n "$repo" ]] || die "Missing GH_REPO in .sync.env"
+  # Parse JSON with python3: preinstalled on Rocky (dnf runs on Python), so no jq needed
   local py
   py="$(command -v python3 || true)"
   [[ -z "$py" && -x /usr/libexec/platform-python ]] && py=/usr/libexec/platform-python
-  [[ -n "$py" ]] || die "Cần python3: sudo dnf -y install python3"
+  [[ -n "$py" ]] || die "python3 is required: sudo dnf -y install python3"
 
   local api="https://api.github.com/repos/$repo/releases" json info tag name asset sum hint
-  local auth=() # repo public: gọi không cần token (giới hạn 60 request/giờ/IP, sync dùng 3)
+  local auth=() # public repo: unauthenticated calls (limit 60 requests/hour/IP, sync uses 3)
   if [[ -n "${GH_TOKEN:-}" ]]; then
-    # Header chứa token nằm trong file để không lộ qua `ps`
+    # Keep the token header in a file so it doesn't show up in `ps`
     (umask 077; printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$tmp/auth.hdr")
     auth=(-H @"$tmp/auth.hdr")
-    hint="sai tag, token hết hạn hoặc thiếu quyền?"
+    hint="wrong tag, expired token or missing permission?"
   else
-    hint="sai tag? repo private thì cần GH_TOKEN trong .sync.env"
+    hint="wrong tag? private repos need GH_TOKEN in .sync.env"
   fi
   if [[ "$1" == latest ]]; then api="$api/latest"; else api="$api/tags/$1"; fi
 
   json="$(curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' "$api")" \
-    || die "Không lấy được release '$1' của $repo ($hint)"
-  # JSON → 4 dòng: tag, tên tarball, URL tarball, URL .sha256 (dòng rỗng nếu không có)
+    || die "Cannot fetch release '$1' of $repo ($hint)"
+  # JSON → 4 lines: tag, tarball name, tarball URL, .sha256 URL (empty line if missing)
   info="$("$py" -I -c '
 import json, re, sys
 r = json.load(sys.stdin)
 assets = {a["name"]: a["url"] for a in r.get("assets", [])}
 name = next((n for n in assets if re.fullmatch(r"caddy-sitekit-.*\.tar\.gz", n)), "")
 print(r.get("tag_name", ""), name, assets.get(name, ""), assets.get(name + ".sha256", ""), sep="\n")
-' <<<"$json")" || die "Không đọc được dữ liệu release từ GitHub"
+' <<<"$json")" || die "Cannot parse release data from GitHub"
   local f
-  mapfile -t f <<<"$info" # $(...) cắt dòng rỗng cuối → dùng mapfile thay cho read (read lỗi ở EOF)
+  mapfile -t f <<<"$info" # $(...) strips trailing empty lines → mapfile instead of read (read fails at EOF)
   tag="${f[0]:-}" name="${f[1]:-}" asset="${f[2]:-}" sum="${f[3]:-}"
-  [[ -n "$name" ]] || die "Release $tag không có file caddy-sitekit-*.tar.gz"
-  [[ -n "$sum" ]] || die "Release thiếu $name.sha256 — không kiểm tra được, dừng"
+  [[ -n "$name" ]] || die "Release $tag has no caddy-sitekit-*.tar.gz file"
+  [[ -n "$sum" ]] || die "Release is missing $name.sha256 — cannot verify, stopping"
 
-  log "Tải $tag từ $repo"
+  log "Downloading $tag from $repo"
   curl -fsSL "${auth[@]}" -H 'Accept: application/octet-stream' -o "$2" "$asset"
   curl -fsSL "${auth[@]}" -H 'Accept: application/octet-stream' -o "$3" "$sum"
 }
 
 main() {
   need_env
-  # Thư mục tạm nằm trong ROOT để docker mount được (Colima/remote host không thấy /tmp)
+  # Staging dir lives inside ROOT so docker can mount it (Colima/remote hosts can't see /tmp)
   tmp="$(mktemp -d "$ROOT/.sync.XXXXXX")"
   trap 'rm -rf "$tmp"' EXIT
 
@@ -96,7 +96,7 @@ main() {
     if [[ -f "$target.sha256" ]]; then
       verify_checksum "$tmp/pkg.tar.gz" "$target.sha256"
     else
-      log "Cảnh báo: không có $(basename "$target").sha256 cạnh file — bỏ qua kiểm tra checksum"
+      log "Warning: no $(basename "$target").sha256 next to the file — skipping checksum verification"
     fi
   else
     download "$target" "$tmp/pkg.tar.gz" "$tmp/pkg.sha256"
@@ -105,26 +105,26 @@ main() {
 
   tar -xzf "$tmp/pkg.tar.gz" -C "$tmp"
   local new="$tmp/caddy-sitekit" f
-  [[ -f "$new/.MANIFEST" && -f "$new/docker-compose.yml" ]] || die "Package không hợp lệ"
+  [[ -f "$new/.MANIFEST" && -f "$new/docker-compose.yml" ]] || die "Invalid package"
 
   local old_ver new_ver
   old_ver="$(cat VERSION 2>/dev/null || echo '?')"
   new_ver="$(cat "$new/VERSION")"
 
-  # Site tự tạo trên server = có trong caddy/sites nhưng không thuộc bản cũ.
-  # Chép vào bản mới để validate cùng lúc.
+  # Server-created sites = in caddy/sites but not part of the old version.
+  # Copy them into the new version so they are validated together.
   for f in caddy/sites/*.caddy; do
     [[ -e "$f" ]] || continue
     if [[ -f .MANIFEST ]] && grep -qxF "$f" .MANIFEST; then continue; fi
     [[ -e "$new/$f" ]] && continue
-    log "Giữ site local: $f"
+    log "Keeping server site: $f"
     cp "$f" "$new/$f"
   done
 
-  log "Kiểm tra cấu hình $new_ver"
-  validate_config "$new" || die "Cấu hình mới lỗi — giữ nguyên bản $old_ver"
+  log "Validating config $new_ver"
+  validate_config "$new" || die "New config is invalid — keeping $old_ver"
 
-  # Backup bản hiện tại, giữ 5 bản gần nhất
+  # Back up the current version, keep the 5 most recent
   local bak
   bak=".backup/$(date +%Y%m%d-%H%M%S)-$old_ver"
   mkdir -p "$bak"
@@ -132,14 +132,14 @@ main() {
   for f in VERSION REPO .MANIFEST .env.example README.md; do
     if [[ -e "$f" ]]; then cp "$f" "$bak"/; fi
   done
-  # shellcheck disable=SC2012 # tên thư mục do script tự đặt, không có ký tự lạ
+  # shellcheck disable=SC2012 # folder names are generated by this script, no odd characters
   ls -1d .backup/*/ | sort -r | tail -n +6 | while IFS= read -r f; do rm -rf -- "$f"; done
 
-  # Xoá file bản mới đã bỏ đi
+  # Remove files the new version dropped
   if [[ -f .MANIFEST ]]; then
     while IFS= read -r f; do
       [[ -n "$f" && -e "$f" ]] || continue
-      log "Xoá $f"
+      log "Removing $f"
       rm -f -- "$f"
     done < <(comm -23 <(sort .MANIFEST) <(sort "$new/.MANIFEST"))
   fi
@@ -147,10 +147,10 @@ main() {
   cp -R "$new"/. "$ROOT"/
 
   ensure_network
-  docker compose up -d # chỉ tạo lại container nếu docker-compose.yml đổi
+  docker compose up -d # only recreates the container if docker-compose.yml changed
   "$ROOT/scripts/reload.sh"
-  log "Đã sync: $old_ver -> $new_ver (backup: $bak)"
+  log "Synced: $old_ver -> $new_ver (backup: $bak)"
 }
 
-# Gọi main trên cùng dòng với exit: bash đã đọc xong script trước khi cp ghi đè chính nó
+# Call main on the same line as exit: bash has read the whole script before cp overwrites it
 main "$@"; exit

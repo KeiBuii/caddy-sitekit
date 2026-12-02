@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Xem phiên bản, trạng thái container và danh sách site
+# Show the version, container status and list of sites
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 need_env
 domain="$(get_env DOMAIN)"
 
-echo "Version: $(cat VERSION 2>/dev/null || echo 'dev (chạy từ repo)')"
+echo "Version: $(cat VERSION 2>/dev/null || echo 'dev (running from the repo)')"
 echo "Domain:  $domain"
 echo
 docker compose ps

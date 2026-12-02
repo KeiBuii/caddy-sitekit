@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Dừng và xoá container Caddy. Volume caddy_data (chứng chỉ) và network proxy được giữ lại.
+# Stop and remove the Caddy container. The caddy_data volume (certificates) and the proxy network are kept.
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 docker compose down
-log "Đã dừng — mọi site đang offline cho tới khi chạy ./scripts/start.sh"
+log "Stopped — all sites are offline until ./scripts/start.sh"

@@ -1,9 +1,9 @@
 name: Release
 
-# git tag v1.0.0 && git push origin v1.0.0   (tag phải đặt trên commit thuộc main)
-# -> guard: tag đúng semver + nằm trên main
-# -> kiểm tra + đóng gói 1 lần (ci.yml) -> tạo GitHub Release kèm caddy-sitekit-v1.0.0.tar.gz
-# Server tự kéo về bằng: ./scripts/sync.sh
+# git tag v1.0.0 && git push origin v1.0.0   (the tag must point to a commit on main)
+# -> guard: semver tag + on main
+# -> check + package once (ci.yml) -> create a GitHub Release with caddy-sitekit-v1.0.0.tar.gz
+# Servers pull it with: ./scripts/sync.sh
 on:
   push:
     tags: ["v*"]
@@ -18,16 +18,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Tag phải theo semver (vX.Y.Z hoặc vX.Y.Z-rc.1)
+      - name: Tag must be semver (vX.Y.Z or vX.Y.Z-rc.1)
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
-            || { echo "::error::Tag '$GITHUB_REF_NAME' không đúng dạng vX.Y.Z"; exit 1; }
-      - name: Tag phải nằm trên main
+            || { echo "::error::Tag '$GITHUB_REF_NAME' is not in vX.Y.Z format"; exit 1; }
+      - name: Tag must be on main
         run: |
           git fetch --no-tags origin main
           commit="$(git rev-parse "$GITHUB_REF^{commit}")"
           git merge-base --is-ancestor "$commit" origin/main \
-            || { echo "::error::Tag $GITHUB_REF_NAME ($commit) không nằm trên nhánh main"; exit 1; }
+            || { echo "::error::Tag $GITHUB_REF_NAME ($commit) is not on the main branch"; exit 1; }
 
   ci:
     needs: guard

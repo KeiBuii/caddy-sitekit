@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Đóng gói bản deploy: dist/caddy-sitekit-<version>.tar.gz (+ .sha256)
-# Dùng: tools/package.sh [version]     (mặc định: git describe)
-# Không gồm: scripts trong EXCLUDE, examples/, tools/, .github/, CLAUDE.md
+# Build the deploy package: dist/caddy-sitekit-<version>.tar.gz (+ .sha256)
+# Usage: tools/package.sh [version]     (default: git describe)
+# Excludes: scripts listed in EXCLUDE, examples/, tools/, .github/, CLAUDE.md
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-EXCLUDE=(setup-oracle.sh) # chốt chặn: script setup server để ngoài git (local/), không bao giờ vào package
+EXCLUDE=(setup-oracle.sh) # safeguard: the server setup script lives outside git (local/) and must never ship
 
 version="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 name=caddy-sitekit
@@ -15,7 +15,7 @@ tarball="$name-$version.tar.gz"
 rm -rf dist
 mkdir -p "$stage/scripts"
 cp -R docker-compose.yml .env.example README.md LICENSE caddy "$stage/"
-# Site chỉ nằm trên server: không bao giờ đóng gói site (kể cả site test còn sót trên máy build)
+# Sites live only on the server: never package them (not even test sites left on the build machine)
 rm -rf "$stage/caddy/sites"
 mkdir -p "$stage/caddy/sites"
 for f in scripts/*.sh; do
@@ -26,9 +26,9 @@ chmod 755 "$stage"/scripts/*.sh
 chmod 644 "$stage/scripts/_lib.sh"
 
 echo "$version" >"$stage/VERSION"
-# owner/repo để sync.sh biết tải release từ đâu (GitHub Actions tự set biến này)
+# owner/repo so sync.sh knows where to download releases from (set automatically by GitHub Actions)
 [[ -n "${GITHUB_REPOSITORY:-}" ]] && echo "$GITHUB_REPOSITORY" >"$stage/REPO"
-# Danh sách file của bản này — sync.sh dùng để biết file nào bị bỏ ở bản sau
+# File list of this version — sync.sh uses it to detect files dropped by a later version
 (cd "$stage" && find . -type f ! -name .MANIFEST | sed 's|^\./||' | LC_ALL=C sort) >"$stage/.MANIFEST"
 
 COPYFILE_DISABLE=1 tar -C dist -czf "dist/$tarball" "$name"
