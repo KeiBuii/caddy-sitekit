@@ -3,7 +3,7 @@
 [![CI](https://github.com/KeiBuii/caddy-sitekit/actions/workflows/ci.yml/badge.svg)](https://github.com/KeiBuii/caddy-sitekit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A **Caddy + Docker** reverse proxy template for a single VM. Every subdomain gets automatic HTTPS and is routed to the right app container over a shared `proxy` network. Adding or removing a site takes **one command**.
+A ready-to-use **Caddy + Docker** reverse proxy for a single VM. Every subdomain gets automatic HTTPS and is routed to the right app container over a shared `proxy` network. Adding or removing a site takes **one command**.
 
 ```
 Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api:8080, ...
@@ -13,7 +13,7 @@ Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api
 
 - **Automatic HTTPS** per subdomain (Let's Encrypt, falls back to ZeroSSL when needed), HTTP/3.
 - **One-command site management**: `add-site.sh blog ghost:2368` creates the site, validates, reloads with zero downtime and probes it; rolls back on error.
-- **Sites live only on the server**: the repo is a template, `caddy/sites/` is never committed or packaged.
+- **Sites live only on the server**: they are created with `add-site.sh` and never committed or packaged.
 - **Versioned releases**: a `v*` tag produces a GitHub Release with a tarball + `.sha256`.
 - **Safe updates** with `sync.sh`: checksum verification, validation before applying, backups, rollback by tag, zero-downtime reload.
 - **One-command domain switch** (`update-domain.sh`): validates first, restores automatically on failure.
@@ -101,11 +101,9 @@ For a **private** repo you need a token: create a fine-grained PAT (this repo on
 `printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env`.
 Or download on your machine with `gh release download <tag> -p 'caddy-sitekit-*'`, `scp` it over and run `./scripts/sync.sh <file.tar.gz>`.
 
-## Using it as a template for your own repo
+## Your own build
 
-1. Click **Use this template** (or fork) to create your own repo.
-2. Adjust the shared config if needed: `caddy/Caddyfile`, `caddy/snippets/`, the image in `docker-compose.yml`.
-3. Tag a release: `git tag v1.0.0 && git push origin v1.0.0`. The package records your repo name (the `REPO` file), so `sync.sh` on the server downloads from your repo.
+Want to customize the shared config (`caddy/Caddyfile`, `caddy/snippets/`, the image)? Fork the repo and tag your own releases (`git tag v1.0.0 && git push origin v1.0.0`). The package records the repo it was built from (the `REPO` file), so `sync.sh` on your server follows your fork.
 
 ## CI/CD
 
