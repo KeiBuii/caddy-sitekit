@@ -35,8 +35,7 @@ fi
 
 file="caddy/sites/${name}.caddy"
 [[ -e "$file" ]] && die "Site already exists: $file"
-[[ "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null)" == true ]] \
-  || die "Caddy is not running — run ./scripts/start.sh first"
+need_running
 
 # The container must be on the proxy network, otherwise Caddy returns 502
 nets="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$container" 2>/dev/null || true)"

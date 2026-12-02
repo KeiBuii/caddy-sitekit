@@ -35,6 +35,11 @@ set_env() {
 valid_domain() { [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; }
 valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
 
+need_running() {
+  [[ "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null)" == true ]] \
+    || die "Caddy is not running — run ./scripts/start.sh first"
+}
+
 ensure_network() {
   docker network inspect proxy >/dev/null 2>&1 || {
     log "Creating network proxy"

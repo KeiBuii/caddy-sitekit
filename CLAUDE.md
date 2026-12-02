@@ -24,28 +24,30 @@ A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It 
 ## Commands
 
 ```bash
-docker network create proxy                     # once per host
-./scripts/init.sh [domain] [email]              # first-time: create .env (prompts if no args) + start
-docker compose up -d                            # start Caddy
+./scripts/init.sh [domain] [email]              # first-time: create .env (prompts if no args), validate, start
 ./scripts/add-site.sh <sub|domain> <port|container:port>  # create + validate + reload + probe (rolls back on error)
 ./scripts/remove-site.sh <sub|domain>           # delete + reload (restores the file if reload fails)
-./scripts/reload.sh                             # validate + zero-downtime reload
-docker compose logs -f caddy
+./scripts/start.sh | stop.sh | restart.sh | reload.sh | status.sh | logs.sh
+./scripts/update-domain.sh <domain> [email]     # validate, recreate, revert on failure
+./scripts/sync.sh [tag|file.tar.gz]             # update an installed package from a release
 
-# Validate Caddyfile without a running stack
-docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=a@b.com \
-  -v "$PWD/caddy:/etc/caddy:ro" caddy:2 \
-  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-
-# Local end-to-end test (DOMAIN=localhost in .env)
-mkdir -p caddy/sites && cp examples/whoami/whoami.caddy caddy/sites/   # demo site, gitignored, never shipped
-docker compose -f examples/whoami/docker-compose.yml up -d && ./scripts/reload.sh
+# Local end-to-end test (Colima): sites are server-only and gitignored
+./scripts/init.sh localhost you@example.com
+docker compose -f examples/whoami/docker-compose.yml up -d
+./scripts/add-site.sh whoami 80
 curl -k https://whoami.localhost
+
+# Validate the Caddyfile without a running stack (use the image pinned in docker-compose.yml)
+img="$(sed -n 's/^[[:space:]]*image:[[:space:]]*\([^[:space:]#]*\).*/\1/p' docker-compose.yml | head -n1)"
+docker run --rm -e DOMAIN=example.com -e ACME_EMAIL=a@b.com -v "$PWD/caddy:/etc/caddy:ro" "$img" \
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
 bash -n scripts/*.sh                            # syntax-check scripts
 docker run --rm -e LANG=C.UTF-8 -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tools/*.sh
-tools/package.sh v0.0.0-test                    # build package into dist/
+tools/package.sh v0.0.0-test                    # build package into dist/ (gitignored)
 ```
+
+Colima only shares `$HOME`, so run local Docker tests from a folder under the home directory (e.g. `dist/`), not `/tmp`.
 
 There is no build step and no unit test suite; CI smoke-tests the built package. Locally, Docker runs via Colima (`colima start`).
 
@@ -59,4 +61,6 @@ There is no build step and no unit test suite; CI smoke-tests the built package.
 
 ## Git conventions
 
+- `main` is protected by a ruleset with **no bypass**: never push to it directly. Create a branch, push it, open a PR, wait for the required `lint` + `package` checks, then squash-merge.
+- Releases are cut by pushing a semver tag on `main` (`git tag -a vX.Y.Z -m ... origin/main && git push origin vX.Y.Z`). The Release workflow verifies the tag, reruns CI and publishes the tarball. Only the repo admin can create `v*` tags.
 - Never add a `Claude-Session:` trailer or any claude.ai session link to commit messages or PR descriptions. A `Co-Authored-By: Claude ...` line is fine.
