@@ -2,7 +2,7 @@
 # Cập nhật package lên bản release mới rồi áp dụng (không downtime nếu compose không đổi).
 # Dùng: ./scripts/sync.sh                      # bản release mới nhất
 #       ./scripts/sync.sh v1.2.0               # tag cụ thể (cũng dùng để rollback)
-#       ./scripts/sync.sh ./proxy-service-v1.2.0.tar.gz   # file có sẵn, không cần token
+#       ./scripts/sync.sh ./caddy-sitekit-v1.2.0.tar.gz   # file có sẵn, không cần token
 #
 # Checksum: bản tải từ GitHub luôn được so với file .sha256 của release (thiếu là dừng).
 # Truyền file thì kiểm tra nếu cạnh nó có <file>.sha256, không có thì cảnh báo rồi bỏ qua.
@@ -11,7 +11,7 @@
 # cạnh docker-compose.yml:
 #   GH_TOKEN=github_pat_...   # CHỈ cần khi repo private: fine-grained PAT, chỉ repo này,
 #                             # quyền Contents: Read-only
-#   GH_REPO=owner/proxy-service   # mặc định lấy từ file REPO trong package
+#   GH_REPO=owner/caddy-sitekit   # mặc định lấy từ file REPO trong package
 #
 # Giữ nguyên: .env, .sync.env, site tự tạo trên server (không có trong package).
 # Xoá: file có ở bản cũ nhưng bản mới bỏ đi. Bản cũ được backup vào .backup/.
@@ -71,13 +71,13 @@ download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
 import json, re, sys
 r = json.load(sys.stdin)
 assets = {a["name"]: a["url"] for a in r.get("assets", [])}
-name = next((n for n in assets if re.fullmatch(r"proxy-service-.*\.tar\.gz", n)), "")
+name = next((n for n in assets if re.fullmatch(r"caddy-sitekit-.*\.tar\.gz", n)), "")
 print(r.get("tag_name", ""), name, assets.get(name, ""), assets.get(name + ".sha256", ""), sep="\n")
 ' <<<"$json")" || die "Không đọc được dữ liệu release từ GitHub"
   local f
   mapfile -t f <<<"$info" # $(...) cắt dòng rỗng cuối → dùng mapfile thay cho read (read lỗi ở EOF)
   tag="${f[0]:-}" name="${f[1]:-}" asset="${f[2]:-}" sum="${f[3]:-}"
-  [[ -n "$name" ]] || die "Release $tag không có file proxy-service-*.tar.gz"
+  [[ -n "$name" ]] || die "Release $tag không có file caddy-sitekit-*.tar.gz"
   [[ -n "$sum" ]] || die "Release thiếu $name.sha256 — không kiểm tra được, dừng"
 
   log "Tải $tag từ $repo"
@@ -104,7 +104,7 @@ main() {
   fi
 
   tar -xzf "$tmp/pkg.tar.gz" -C "$tmp"
-  local new="$tmp/proxy-service" f
+  local new="$tmp/caddy-sitekit" f
   [[ -f "$new/.MANIFEST" && -f "$new/docker-compose.yml" ]] || die "Package không hợp lệ"
 
   local old_ver new_ver

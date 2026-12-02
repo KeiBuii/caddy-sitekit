@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Đóng gói bản deploy: dist/proxy-service-<version>.tar.gz (+ .sha256)
+# Đóng gói bản deploy: dist/caddy-sitekit-<version>.tar.gz (+ .sha256)
 # Dùng: tools/package.sh [version]     (mặc định: git describe)
 # Không gồm: scripts trong EXCLUDE, examples/, tools/, .github/, CLAUDE.md
 set -euo pipefail
@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 EXCLUDE=(setup-oracle.sh) # chốt chặn: script setup server để ngoài git (local/), không bao giờ vào package
 
 version="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
-name=proxy-service
+name=caddy-sitekit
 stage="dist/$name"
 tarball="$name-$version.tar.gz"
 

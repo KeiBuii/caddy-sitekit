@@ -1,3 +1,6 @@
+# Tên project cố định: volume luôn là caddy-sitekit_caddy_data dù thư mục cài đặt tên gì
+name: caddy-sitekit
+
 services:
   caddy:
     # Pin version: CI test đúng bản này, Dependabot mở PR khi có bản mới.

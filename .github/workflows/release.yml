@@ -2,7 +2,7 @@ name: Release
 
 # git tag v1.0.0 && git push origin v1.0.0   (tag phải đặt trên commit thuộc main)
 # -> guard: tag đúng semver + nằm trên main
-# -> kiểm tra + đóng gói 1 lần (ci.yml) -> tạo GitHub Release kèm proxy-service-v1.0.0.tar.gz
+# -> kiểm tra + đóng gói 1 lần (ci.yml) -> tạo GitHub Release kèm caddy-sitekit-v1.0.0.tar.gz
 # Server tự kéo về bằng: ./scripts/sync.sh
 on:
   push:
@@ -49,5 +49,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/proxy-service-* \
+          gh release create "$GITHUB_REF_NAME" dist/caddy-sitekit-* \
             --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

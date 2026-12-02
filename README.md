@@ -1,4 +1,4 @@
-# proxy-service
+# caddy-sitekit
 
 Caddy reverse proxy chạy trên Docker. Tự động cấp HTTPS cho từng subdomain và chuyển request tới các app Docker khác qua network dùng chung `proxy`.
 
@@ -11,7 +11,7 @@ Internet ──443──> caddy ──(network "proxy")──> app1, app2, ...
 ## Phát hành (CI/CD)
 
 - Push/PR vào `main` → workflow **CI**: `bash -n`, ShellCheck, validate Caddyfile + compose, đóng gói, chạy thử package (start → HTTPS → sync → backup → xoá volume → restore → kiểm tra đúng cert cũ → stop).
-- Push tag `v*` → workflow **Release**: chạy CI rồi tạo GitHub Release kèm `proxy-service-<tag>.tar.gz` (+ `.sha256`).
+- Push tag `v*` → workflow **Release**: chạy CI rồi tạo GitHub Release kèm `caddy-sitekit-<tag>.tar.gz` (+ `.sha256`).
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0
@@ -34,15 +34,15 @@ Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSI
    ```bash
    # Repo public: tải thẳng trên server
    curl -fsSL --remote-name-all \
-     https://github.com/<owner>/proxy-service/releases/download/v1.0.0/proxy-service-v1.0.0.tar.gz{,.sha256}
-   sha256sum -c proxy-service-v1.0.0.tar.gz.sha256
+     https://github.com/<owner>/caddy-sitekit/releases/download/v1.0.0/caddy-sitekit-v1.0.0.tar.gz{,.sha256}
+   sha256sum -c caddy-sitekit-v1.0.0.tar.gz.sha256
 
    # Repo private: tải bằng `gh` trên máy local rồi chép lên
-   gh release download v1.0.0 -p 'proxy-service-*'   # tarball + .sha256
-   scp proxy-service-v1.0.0.tar.gz* <server>:~
+   gh release download v1.0.0 -p 'caddy-sitekit-*'   # tarball + .sha256
+   scp caddy-sitekit-v1.0.0.tar.gz* <server>:~
 
    # Trên server
-   tar -xzf proxy-service-v1.0.0.tar.gz && cd proxy-service
+   tar -xzf caddy-sitekit-v1.0.0.tar.gz && cd caddy-sitekit
    cp .env.example .env && nano .env
    ./scripts/start.sh
    ```
@@ -113,7 +113,7 @@ Dùng dịch vụ **bên ngoài VM** (VM chết thì monitor trên VM cũng ch�
    ./scripts/add-site.sh blog 2368              # chỉ port → container trùng tên subdomain
    ./scripts/add-site.sh api.khac.com api:8080  # có dấu chấm → domain đầy đủ
    ```
-   Script cảnh báo nếu container chưa có hoặc chưa vào network `proxy`; cấu hình lỗi thì tự xoá file vừa tạo. Chạy từ máy local: `ssh <server> '~/proxy-service/scripts/add-site.sh blog ghost:2368'`.
+   Script cảnh báo nếu container chưa có hoặc chưa vào network `proxy`; cấu hình lỗi thì tự xoá file vừa tạo. Chạy từ máy local: `ssh <server> '~/caddy-sitekit/scripts/add-site.sh blog ghost:2368'`.
 3. Xoá: `./scripts/remove-site.sh blog`. Xem danh sách: `./scripts/status.sh`.
 
 Site chỉ nằm trên server nên không có trong git: chúng được backup cùng `caddy/` mỗi lần `sync.sh` (`.backup/`) và nằm trong Boot Volume backup của OCI (xem phần Backup).

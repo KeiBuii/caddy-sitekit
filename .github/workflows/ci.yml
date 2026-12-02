@@ -42,15 +42,15 @@ jobs:
       - name: Build package
         run: tools/package.sh ${{ inputs.version }}
       - name: Package must not contain setup-oracle.sh
-        run: "! tar -tzf dist/proxy-service-*.tar.gz | grep -q setup-oracle"
+        run: "! tar -tzf dist/caddy-sitekit-*.tar.gz | grep -q setup-oracle"
 
       # Chạy thử package thật: start -> HTTPS -> sync -> backup -> xoá volume -> restore -> stop
       - name: Smoke test
         run: |
           set -euo pipefail
-          tarball="$(ls "$PWD"/dist/proxy-service-*.tar.gz)"
+          tarball="$(ls "$PWD"/dist/caddy-sitekit-*.tar.gz)"
           mkdir -p "$RUNNER_TEMP/srv" && tar -xzf "$tarball" -C "$RUNNER_TEMP/srv"
-          cd "$RUNNER_TEMP/srv/proxy-service"
+          cd "$RUNNER_TEMP/srv/caddy-sitekit"
           printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\n' > .env
           # Site demo không có trong package -> chép vào như site tạo trên server
           # (sync.sh phải giữ lại nó)
@@ -97,5 +97,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package
-          path: dist/proxy-service-*
+          path: dist/caddy-sitekit-*
           if-no-files-found: error
