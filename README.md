@@ -65,7 +65,7 @@ Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSI
 | `./scripts/logs.sh [n]` | Xem log |
 | `./scripts/add-site.sh <sub> <port\|container:port>` | Thêm site bằng 1 lệnh: tạo, validate, reload, kiểm tra truy cập |
 | `./scripts/remove-site.sh <sub>` | Xoá site bằng 1 lệnh: xoá file rồi reload |
-| `./scripts/update-domain.sh <domain> [email]` | Đổi domain gốc / email ACME rồi restart |
+| `./scripts/update-domain.sh <domain> [email]` | Đổi domain gốc / email ACME: validate trước, tạo lại container (lỗi thì tự khôi phục), không cần reload |
 | `./scripts/sync.sh [tag\|file.tar.gz]` | Cập nhật lên release mới nhất / tag / file có sẵn |
 | `./scripts/backup.sh` | Backup chứng chỉ vào `cert-backups/` (dùng khi chuyển VM) |
 | `./scripts/restore.sh <file>` | Khôi phục chứng chỉ (Caddy dừng vài giây) |
