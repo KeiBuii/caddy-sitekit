@@ -1,136 +1,178 @@
 # caddy-sitekit
 
-Caddy reverse proxy chạy trên Docker. Tự động cấp HTTPS cho từng subdomain và chuyển request tới các app Docker khác qua network dùng chung `proxy`.
+[![CI](https://github.com/KeiBuii/caddy-sitekit/actions/workflows/ci.yml/badge.svg)](https://github.com/KeiBuii/caddy-sitekit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Đây là **template**: repo chỉ chứa cấu hình chung + script. Site (`caddy/sites/*.caddy`) **không commit lên git**, chỉ tồn tại trên server và được quản lý bằng `add-site.sh` / `remove-site.sh`.
+Template reverse proxy **Caddy + Docker** cho một VM: mỗi subdomain tự có HTTPS và được chuyển tới đúng container app qua network dùng chung `proxy`. Thêm hoặc xoá site chỉ bằng **một lệnh**.
 
 ```
-Internet ──443──> caddy ──(network "proxy")──> app1, app2, ...
+Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api:8080, ...
 ```
 
-## Phát hành (CI/CD)
+## Tính năng
 
-- Push/PR vào `main` → workflow **CI**: `bash -n`, ShellCheck, validate Caddyfile + compose, đóng gói, chạy thử package (start → HTTPS → sync → backup → xoá volume → restore → kiểm tra đúng cert cũ → stop).
-- Push tag `v*` → workflow **Release**: chạy CI rồi tạo GitHub Release kèm `caddy-sitekit-<tag>.tar.gz` (+ `.sha256`).
+- **HTTPS tự động** cho từng subdomain (Let's Encrypt, tự chuyển ZeroSSL khi cần), HTTP/3.
+- **Một lệnh thêm/xoá site**: `add-site.sh blog ghost:2368` → tạo, validate, reload không downtime, kiểm tra truy cập; lỗi thì tự rollback.
+- **Site chỉ nằm trên server**: repo là template, `caddy/sites/` không commit, không vào package.
+- **Release có version**: tag `v*` → GitHub Release kèm tarball + `.sha256`.
+- **Cập nhật an toàn** bằng `sync.sh`: kiểm tra checksum, validate trước khi áp dụng, backup, rollback bằng tag, reload không downtime.
+- **Đổi domain một lệnh** (`update-domain.sh`): validate trước, lỗi thì tự khôi phục.
+- **Không cần Docker socket**: container mở ra internet không có quyền điều khiển Docker.
+- Image Caddy chính thức được **pin version**, Dependabot mở PR nâng cấp; log container có giới hạn kích thước.
+- Ghi chú sẵn cho **Rocky Linux / SELinux / Oracle Cloud arm64**.
 
+## Bắt đầu nhanh
+
+**1. Mạng và DNS**
+- Mở TCP 80, 443 (và UDP 443 cho HTTP/3) ở firewall của nhà cung cấp (VD Oracle: VCN → Security List) **và** trên VM (VD `firewalld`).
+- DNS: bản ghi `A @` và `A *` trỏ về IP public của server.
+
+**2. Server cần có**
+- Docker CE + `docker-compose-plugin`, user thuộc group `docker`
+- `curl`, `python3` (Rocky/RHEL có sẵn vì `dnf` dùng nó)
+
+**3. Tải bản release và chạy**
 ```bash
-git tag v1.0.0 && git push origin v1.0.0
+V=v1.0.0   # xem bản mới nhất ở trang Releases
+curl -fsSL --remote-name-all \
+  https://github.com/KeiBuii/caddy-sitekit/releases/download/$V/caddy-sitekit-$V.tar.gz{,.sha256}
+sha256sum -c caddy-sitekit-$V.tar.gz.sha256
+tar -xzf caddy-sitekit-$V.tar.gz && cd caddy-sitekit
+cp .env.example .env && nano .env     # DOMAIN=example.com, ACME_EMAIL=you@example.com
+./scripts/start.sh
 ```
 
-- Dependabot (`.github/dependabot.yml`) mở PR hằng tuần khi có bản Caddy hoặc GitHub Action mới.
+**4. Cho app vào network `proxy`** (trong `docker-compose.yml` của app, **không** khai báo `ports`):
+```yaml
+services:
+  ghost:
+    image: ghost:5
+    container_name: ghost
+    restart: unless-stopped
+    networks: [proxy]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
 
-Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSION`, `REPO`, `.MANIFEST`. Đóng gói thử trên máy: `tools/package.sh`.
+networks:
+  proxy:
+    external: true
+```
 
-## Cài đặt lần đầu (trên server Oracle)
+**5. Thêm site**
+```bash
+./scripts/add-site.sh blog ghost:2368     # → https://blog.example.com
+```
 
-1. Oracle Console → VCN → Security List: thêm Ingress Rule `0.0.0.0/0`, TCP 80 và 443 (thêm UDP 443 nếu muốn dùng HTTP/3).
-2. DNS: tạo bản ghi `A @` và `A *` trỏ về IP public (nên dùng Reserved IP).
-3. Chuẩn bị server (Rocky Linux). Script setup server để riêng ngoài git (VD `local/setup-oracle.sh`, đã gitignore); server cần có:
-   - firewalld mở `http`, `https`, `443/udp`
-   - Docker CE + `docker-compose-plugin` (repo docker-ce CentOS), user thuộc group `docker`
-   - `python3` (để `sync.sh` đọc thông tin release; Rocky có sẵn vì `dnf` dùng nó)
-   - network `proxy`: `start.sh` tự tạo nếu chưa có
-4. Đưa package lên server:
-   ```bash
-   # Repo public: tải thẳng trên server
-   curl -fsSL --remote-name-all \
-     https://github.com/<owner>/caddy-sitekit/releases/download/v1.0.0/caddy-sitekit-v1.0.0.tar.gz{,.sha256}
-   sha256sum -c caddy-sitekit-v1.0.0.tar.gz.sha256
+## Lệnh vận hành
 
-   # Repo private: tải bằng `gh` trên máy local rồi chép lên
-   gh release download v1.0.0 -p 'caddy-sitekit-*'   # tarball + .sha256
-   scp caddy-sitekit-v1.0.0.tar.gz* <server>:~
-
-   # Trên server
-   tar -xzf caddy-sitekit-v1.0.0.tar.gz && cd caddy-sitekit
-   cp .env.example .env && nano .env
-   ./scripts/start.sh
-   ```
-5. Cập nhật về sau bằng `./scripts/sync.sh`:
-   - Repo **public**: không cần cấu hình gì.
-   - Repo **private**: tạo GitHub **fine-grained PAT**, chỉ chọn repo này, quyền `Contents: Read-only`, rồi:
-     ```bash
-     printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env
-     ```
-
-## Vận hành (trong thư mục package trên server)
+Chạy trong thư mục package trên server (VD `~/caddy-sitekit`). Từ máy local: `ssh <server> '~/caddy-sitekit/scripts/add-site.sh blog ghost:2368'`.
 
 | Lệnh | Việc làm |
 |---|---|
-| `./scripts/start.sh` | Khởi động (tạo network `proxy` nếu thiếu) |
-| `./scripts/stop.sh` | Dừng, giữ chứng chỉ |
+| `./scripts/add-site.sh <sub\|domain> <port\|container:port>` | Thêm site: tạo, validate, reload, kiểm tra truy cập (lỗi thì tự xoá file) |
+| `./scripts/remove-site.sh <sub\|domain>` | Xoá site rồi reload (lỗi thì khôi phục file) |
+| `./scripts/status.sh` | Phiên bản, trạng thái, danh sách site |
+| `./scripts/logs.sh [n]` | Xem log Caddy |
+| `./scripts/start.sh` / `stop.sh` | Khởi động (tạo network `proxy` nếu thiếu) / dừng (giữ chứng chỉ) |
 | `./scripts/restart.sh` | Tạo lại container, đọc lại `.env` (mất kết nối vài giây) |
 | `./scripts/reload.sh` | Validate + reload `caddy/`, không downtime |
-| `./scripts/status.sh` | Phiên bản, trạng thái, danh sách site |
-| `./scripts/logs.sh [n]` | Xem log |
-| `./scripts/add-site.sh <sub> <port\|container:port>` | Thêm site bằng 1 lệnh: tạo, validate, reload, kiểm tra truy cập |
-| `./scripts/remove-site.sh <sub>` | Xoá site bằng 1 lệnh: xoá file rồi reload |
-| `./scripts/update-domain.sh <domain> [email]` | Đổi domain gốc / email ACME: validate trước, tạo lại container (lỗi thì tự khôi phục), không cần reload |
-| `./scripts/sync.sh [tag\|file.tar.gz]` | Cập nhật lên release mới nhất / tag / file có sẵn |
-| `./scripts/backup.sh` | Backup chứng chỉ vào `cert-backups/` (dùng khi chuyển VM) |
-| `./scripts/restore.sh <file>` | Khôi phục chứng chỉ (Caddy dừng vài giây) |
+| `./scripts/update-domain.sh <domain> [email]` | Đổi domain gốc / email ACME: validate trước, lỗi thì tự khôi phục |
+| `./scripts/sync.sh [tag\|file.tar.gz]` | Cập nhật lên release mới nhất / tag cụ thể / file có sẵn |
+| `./scripts/backup.sh` / `restore.sh <file>` | Backup / khôi phục chứng chỉ (dùng khi chuyển VM) |
 
-`sync.sh`: kiểm tra checksum `.sha256` (tải từ GitHub thì bắt buộc; truyền file thì kiểm tra nếu có `<file>.sha256` cạnh nó), validate cấu hình mới trước khi áp dụng (lỗi thì giữ nguyên bản cũ), backup bản cũ vào `.backup/` (giữ 5 bản), giữ `.env`, `.sync.env` và site tự tạo trên server, xoá file mà bản mới đã bỏ. Rollback: `./scripts/sync.sh <tag cũ>`.
-
-## Backup chứng chỉ (tuỳ chọn)
-
-Volume `caddy_data` chứa chứng chỉ, private key và ACME account. Mất nó cũng **không sao**: Caddy tự xin lại cert khi khởi động (vài giây tới 1 phút mỗi site, khi DNS đã trỏ đúng). Với vài chục subdomain thì còn xa giới hạn của Let's Encrypt (50 cert mới/tuần/domain), và nếu Let's Encrypt từ chối, Caddy tự chuyển sang ZeroSSL. Vì vậy **không cần backup định kỳ**.
-
-Khi nào dùng `backup.sh` / `restore.sh`: **chuyển sang VM mới** mà không muốn chờ xin lại cert.
+`add-site.sh`:
 ```bash
-# VM cũ
-./scripts/backup.sh                       # → cert-backups/caddy-data-<thời gian>.tar.gz
-# chép file sang VM mới (đã cài package + .env), rồi:
-./scripts/restore.sh caddy-data-....tar.gz   # chạy trước khi trỏ DNS sang
+./scripts/add-site.sh blog ghost:2368        # blog.<DOMAIN> → container ghost, port 2368
+./scripts/add-site.sh blog 2368              # chỉ port → container trùng tên subdomain (blog:2368)
+./scripts/add-site.sh api.khac.com api:8080  # có dấu chấm → domain đầy đủ, không ghép DOMAIN
 ```
-File backup chứa private key: quyền 600, đừng commit hay để chỗ công khai.
+Script cảnh báo nếu container chưa có hoặc chưa vào network `proxy` (nguyên nhân 502 hay gặp nhất).
 
-Lưới an toàn cho **cả VM** (volume Docker, `.env`, `.sync.env`, ...): bật **Backup Policy cho Boot Volume** trên OCI Console (Block Storage → Boot Volumes → Backup Policy). Always Free có 5 bản backup, không cần script.
+## Cập nhật
 
-## Nâng cấp Caddy
+```bash
+./scripts/sync.sh            # bản release mới nhất
+./scripts/sync.sh v1.2.0     # tag cụ thể — cũng là cách rollback
+```
+`sync.sh` kiểm tra checksum `.sha256`, validate cấu hình mới **kèm các site đang có** (lỗi thì giữ nguyên bản cũ), backup bản cũ vào `.backup/` (giữ 5 bản), giữ nguyên `.env`, `.sync.env` và **toàn bộ site**, xoá file mà bản mới đã bỏ.
 
-Image được pin trong `docker-compose.yml` (VD `caddy:2.11.9`). Flow: Dependabot mở PR → CI test bản mới → merge → tag release → `sync.sh` trên server. Image đổi nên container được tạo lại, mất kết nối vài giây.
+Repo **private** thì cần token: tạo fine-grained PAT (chỉ repo này, `Contents: Read-only`), rồi
+`printf 'GH_TOKEN=github_pat_xxx\n' > .sync.env && chmod 600 .sync.env`.
+Hoặc tải trên máy local bằng `gh release download <tag> -p 'caddy-sitekit-*'`, `scp` lên và chạy `./scripts/sync.sh <file.tar.gz>`.
 
-## Cài đặt trên GitHub (làm 1 lần, bằng tay)
+## Dùng làm template cho repo của bạn
 
-1. **Branch ruleset cho `main`** (Settings → Rules → Rulesets → New branch ruleset): Require a pull request, Require status checks (`lint`, `package`), Block force pushes.
-2. **Tag ruleset** cho pattern `v*`: Restrict creations / updates / deletions, chỉ bạn được bypass.
-3. Settings → Code security: bật **Dependabot version updates** (file cấu hình đã có).
+1. Bấm **Use this template** (hoặc fork) để tạo repo riêng.
+2. Sửa cấu hình chung nếu cần: `caddy/Caddyfile`, `caddy/snippets/`, image trong `docker-compose.yml`.
+3. Tag release: `git tag v1.0.0 && git push origin v1.0.0`. Package tự ghi tên repo của bạn (file `REPO`), nên `sync.sh` trên server tải từ đúng repo đó.
 
-## Giám sát
+## CI/CD
 
-Dùng dịch vụ **bên ngoài VM** (VM chết thì monitor trên VM cũng chết): UptimeRobot (free) hoặc Uptime Kuma ở máy khác.
-- Mỗi site: monitor HTTP(s), kỳ vọng 2xx/3xx, chu kỳ 5 phút.
-- Bật cảnh báo **SSL certificate expiry** (VD trước 14 ngày). Caddy tự gia hạn trước ~30 ngày, nên cảnh báo này kêu nghĩa là gia hạn đang lỗi.
-- Kênh báo: email, Telegram.
+- Push/PR vào `main` → **CI**: `bash -n`, ShellCheck, validate Caddyfile + compose, đóng gói, rồi chạy thử package thật: start → HTTPS → `add-site` → `remove-site` → `sync` → backup → xoá volume → restore → kiểm tra đúng cert cũ → stop.
+- Push tag `v*` (semver, commit phải nằm trên `main`) → **Release**: chạy CI rồi tạo GitHub Release kèm `caddy-sitekit-<tag>.tar.gz` + `.sha256`.
+- **Dependabot** mở PR hằng tuần khi có bản Caddy hoặc GitHub Action mới.
+- Deploy lên server làm bằng tay (`sync.sh`).
 
-## Thêm app mới
+Package gồm `docker-compose.yml`, `.env.example`, `caddy/` (không có site), `scripts/`, `README.md`, `LICENSE`, `VERSION`, `REPO`, `.MANIFEST`. Đóng gói thử: `tools/package.sh`.
 
-1. Trong `docker-compose.yml` của app: cho app vào network `proxy` (external), **không** khai báo `ports`, đặt `container_name`, và giới hạn log (`logging.options.max-size`) như compose của Caddy. Xem mẫu ở `examples/whoami/` (compose + file site demo `whoami.caddy`, chỉ dùng để test, không vào package).
-2. Thêm site bằng một lệnh trên server (site được giữ qua các lần sync):
-   ```bash
-   ./scripts/add-site.sh blog ghost:2368        # blog.<DOMAIN> → container ghost, port 2368
-   ./scripts/add-site.sh blog 2368              # chỉ port → container trùng tên subdomain
-   ./scripts/add-site.sh api.khac.com api:8080  # có dấu chấm → domain đầy đủ
-   ```
-   Script cảnh báo nếu container chưa có hoặc chưa vào network `proxy`; cấu hình lỗi thì tự xoá file vừa tạo. Chạy từ máy local: `ssh <server> '~/caddy-sitekit/scripts/add-site.sh blog ghost:2368'`.
-3. Xoá: `./scripts/remove-site.sh blog`. Xem danh sách: `./scripts/status.sh`.
+Cài đặt GitHub nên bật (làm 1 lần, bằng tay):
+1. **Branch ruleset** cho `main`: Require a pull request, Require status checks (`lint`, `package`), Block force pushes.
+2. **Tag ruleset** cho `v*`: Restrict creations / updates / deletions.
+3. **Dependabot version updates** (Settings → Code security).
 
-Site chỉ nằm trên server nên không có trong git: chúng được backup cùng `caddy/` mỗi lần `sync.sh` (`.backup/`) và nằm trong Boot Volume backup của OCI (xem phần Backup).
+## So với các lựa chọn khác
+
+| | caddy-sitekit | [caddy-docker-proxy](https://github.com/lucaslorentz/caddy-docker-proxy) | Traefik / nginx-proxy |
+|---|---|---|---|
+| Cấu hình site | File Caddyfile, 1 lệnh `add-site.sh` | Label trong compose của từng app | Label / biến môi trường |
+| Docker socket trong container public | **Không** | Bắt buộc | Cần khi dùng label |
+| Validate + rollback khi đổi cấu hình | Có | Bỏ qua site lỗi | Tuỳ |
+| Phát hành có version | Tarball + checksum | — | — |
+| Thêm app không cần đụng proxy | Không (1 lệnh trên server) | **Có** | **Có** |
+
+Chọn caddy-sitekit nếu muốn proxy tường minh, an toàn (không lộ Docker socket) và thêm app không thường xuyên. Chọn công cụ dùng label nếu muốn mỗi app tự khai báo route.
+
+## Vận hành dài hạn
+
+**Backup chứng chỉ (tuỳ chọn).** Mất volume `caddy_data` thì Caddy tự xin lại cert (còn xa giới hạn 50 cert/tuần/domain của Let's Encrypt), nên không cần backup định kỳ. Khi **chuyển VM**: `backup.sh` ở VM cũ → chép file sang → `restore.sh <file>` ở VM mới **trước** khi trỏ DNS. File backup chứa private key: quyền 600, đừng commit.
+
+**Site và `.env` chỉ nằm trên server**, nên hãy bật backup cho cả VM (VD Oracle: Boot Volume → Backup Policy, Always Free có 5 bản). Mỗi lần `sync.sh` cũng lưu `caddy/` (gồm site) vào `.backup/`.
+
+**Nâng cấp Caddy.** Image pin trong `docker-compose.yml` (VD `caddy:2.11.9`). Flow: Dependabot PR → CI → merge → tag release → `sync.sh`. Image đổi nên container được tạo lại, mất kết nối vài giây.
+
+**Giám sát.** Dùng dịch vụ bên ngoài VM (UptimeRobot, Uptime Kuma ở máy khác): monitor HTTP(s) từng site, bật cảnh báo **SSL certificate expiry** (VD trước 14 ngày; Caddy gia hạn trước ~30 ngày nên cảnh báo kêu nghĩa là gia hạn đang lỗi).
+
+## Ghi chú Rocky Linux / Oracle Cloud
+
+- Hai lớp firewall đều phải mở 80/443: VCN Security List/NSG **và** `firewalld` trên VM.
+- SELinux enforcing: bind mount cần option `z` (`./caddy:/etc/caddy:ro,z`, đã có sẵn). App của bạn bind mount thư mục host cũng phải thêm.
+- Ampere A1 (Always Free) là **arm64**: image app phải có bản arm64.
+
+## Phát triển và test local
+
+```bash
+cp .env.example .env && sed -i '' 's/^DOMAIN=.*/DOMAIN=localhost/' .env   # macOS; Linux bỏ ''
+./scripts/start.sh
+docker compose -f examples/whoami/docker-compose.yml up -d
+./scripts/add-site.sh whoami 80
+curl -k https://whoami.localhost
+```
 
 ## Cấu trúc
 
-- `caddy/Caddyfile`: cấu hình chung, import snippets và sites
-- `caddy/snippets/`: đoạn cấu hình dùng lại (`common`, `admin_auth`)
-- `caddy/sites/`: mỗi subdomain một file `*.caddy` — **chỉ trên server**, gitignore, không vào package
+- `caddy/Caddyfile`: cấu hình chung, import `snippets/` rồi `sites/`
+- `caddy/snippets/`: đoạn cấu hình dùng lại (`common`: nén, security headers, log; `admin_auth`: basic auth)
+- `caddy/sites/`: mỗi site một file `*.caddy`, **chỉ trên server** (gitignore, không vào package)
 - `scripts/`: script vận hành (vào package)
-- `tools/package.sh`: đóng gói; `.github/workflows/`: CI + Release
+- `examples/whoami/`: app demo + file site mẫu, dùng cho test
+- `tools/package.sh`: đóng gói; `.github/`: CI, Release, Dependabot
 
 ## Lưu ý
 
-- Volume `caddy_data` chứa chứng chỉ: không nên xoá bừa (`docker compose down -v` sẽ xoá nó). Mất thì Caddy tự xin lại, nhưng xoá đi xoá lại nhiều lần trong tuần có thể đụng giới hạn 5 cert trùng tên/tuần.
-- Log container giới hạn 5 × 10 MB (`logging` trong compose).
-- Muốn bảo vệ một site bằng mật khẩu: tạo hash bằng `docker exec -it caddy caddy hash-password`, dán vào `caddy/snippets/auth.caddy`, rồi thêm `import admin_auth` vào file site đó.
+- `docker compose down -v` xoá volume chứng chỉ. Xoá đi xoá lại nhiều lần trong tuần có thể đụng giới hạn 5 cert trùng tên/tuần.
+- Log container giới hạn 5 × 10 MB.
+- Bảo vệ site bằng mật khẩu: tạo hash bằng `docker exec -it caddy caddy hash-password`, dán vào `caddy/snippets/auth.caddy`, rồi thêm `import admin_auth` vào file site.
 
 ## License
 
