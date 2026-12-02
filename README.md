@@ -33,7 +33,7 @@ Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api
 
 **3. Download a release and start**
 ```bash
-V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/KeiBuii/caddy-sitekit/releases/latest | sed 's#.*/##')   # latest tag, e.g. v0.1.2
+V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/KeiBuii/caddy-sitekit/releases/latest | sed 's#.*/##')   # latest tag
 curl -fsSL --remote-name-all \
   https://github.com/KeiBuii/caddy-sitekit/releases/download/$V/caddy-sitekit-$V.tar.gz{,.sha256}
 sha256sum -c caddy-sitekit-$V.tar.gz.sha256
