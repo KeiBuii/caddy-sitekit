@@ -3,7 +3,7 @@
 # Usage: ./scripts/remove-site.sh <subdomain|domain>   (the same name used with add-site.sh)
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
-[[ $# -eq 1 ]] || die "Usage: $0 <subdomain|domain>"
+[[ $# -eq 1 ]] || die "Usage: $ME <subdomain|domain>"
 
 name="${1,,}"
 [[ "$name" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "Invalid name: $1"

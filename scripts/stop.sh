@@ -4,4 +4,4 @@
 source "$(dirname "$0")/_lib.sh"
 need_env
 docker compose down
-log "Stopped — all sites are offline until ./scripts/start.sh"
+log "Stopped — all sites are offline until $(cmd_name start)"

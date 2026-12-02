@@ -6,11 +6,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# cmd_name <command> → how the user calls a command, for messages: "csk <command>" when
+# started through csk (it exports CSK_VIA=1), otherwise "./scripts/<command>.sh"
+cmd_name() { if [[ -n "${CSK_VIA:-}" ]]; then echo "csk $1"; else echo "./scripts/$1.sh"; fi; }
+# shellcheck disable=SC2034 # used by the scripts that source this file
+ME="$(cmd_name "$(basename "$0" .sh)")" # this script, as the user called it (for usage lines)
+
 log() { printf '>> %s\n' "$*"; }
 die() { printf '!! %s\n' "$*" >&2; exit 1; }
 
 need_env() {
-  [[ -f .env ]] || die "Missing .env — run: ./scripts/init.sh <domain> <email>"
+  [[ -f .env ]] || die "Missing .env — run: $(cmd_name init) <domain> <email>"
 }
 
 # get_env KEY → print the value of KEY in .env (empty if missing)
@@ -39,7 +45,7 @@ valid_email() { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ && "$
 
 need_running() {
   [[ "$(docker inspect -f '{{.State.Running}}' caddy 2>/dev/null)" == true ]] \
-    || die "Caddy is not running — run ./scripts/start.sh first"
+    || die "Caddy is not running — run $(cmd_name start) first"
 }
 
 ensure_network() {
