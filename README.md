@@ -26,7 +26,7 @@ Package gồm `docker-compose.yml`, `.env.example`, `caddy/`, `scripts/`, `VERSI
 3. Chuẩn bị server (Rocky Linux). Script setup server để riêng ngoài git (VD `local/setup-oracle.sh`, đã gitignore); server cần có:
    - firewalld mở `http`, `https`, `443/udp`
    - Docker CE + `docker-compose-plugin` (repo docker-ce CentOS), user thuộc group `docker`
-   - `jq` (để `sync.sh` tải release)
+   - `python3` (để `sync.sh` đọc thông tin release; Rocky có sẵn vì `dnf` dùng nó)
    - network `proxy`: `start.sh` tự tạo nếu chưa có
 4. Đưa package lên server:
    ```bash

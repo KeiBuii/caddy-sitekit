@@ -46,9 +46,13 @@ download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
   fi
   local repo="${GH_REPO:-$(cat REPO 2>/dev/null || true)}"
   [[ -n "$repo" ]] || die "Thiếu GH_REPO trong .sync.env"
-  command -v jq >/dev/null || die "Cần jq: sudo dnf -y install jq"
+  # Đọc JSON bằng python3: có sẵn trên Rocky (dnf chạy bằng Python), khỏi cài jq
+  local py
+  py="$(command -v python3 || true)"
+  [[ -z "$py" && -x /usr/libexec/platform-python ]] && py=/usr/libexec/platform-python
+  [[ -n "$py" ]] || die "Cần python3: sudo dnf -y install python3"
 
-  local api="https://api.github.com/repos/$repo/releases" json name asset sum hint
+  local api="https://api.github.com/repos/$repo/releases" json info tag name asset sum hint
   local auth=() # repo public: gọi không cần token (giới hạn 60 request/giờ/IP, sync dùng 3)
   if [[ -n "${GH_TOKEN:-}" ]]; then
     # Header chứa token nằm trong file để không lộ qua `ps`
@@ -62,13 +66,21 @@ download() { # download <tag|latest> <file tarball đích> <file .sha256 đích>
 
   json="$(curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' "$api")" \
     || die "Không lấy được release '$1' của $repo ($hint)"
-  name="$(jq -r '[.assets[].name | select(test("^proxy-service-.*\\.tar\\.gz$"))][0] // empty' <<<"$json")"
-  [[ -n "$name" ]] || die "Release $(jq -r .tag_name <<<"$json") không có file proxy-service-*.tar.gz"
-  asset="$(jq -r --arg n "$name" '.assets[] | select(.name == $n) | .url' <<<"$json")"
-  sum="$(jq -r --arg n "$name.sha256" '.assets[] | select(.name == $n) | .url' <<<"$json")"
+  # JSON → 4 dòng: tag, tên tarball, URL tarball, URL .sha256 (dòng rỗng nếu không có)
+  info="$("$py" -I -c '
+import json, re, sys
+r = json.load(sys.stdin)
+assets = {a["name"]: a["url"] for a in r.get("assets", [])}
+name = next((n for n in assets if re.fullmatch(r"proxy-service-.*\.tar\.gz", n)), "")
+print(r.get("tag_name", ""), name, assets.get(name, ""), assets.get(name + ".sha256", ""), sep="\n")
+' <<<"$json")" || die "Không đọc được dữ liệu release từ GitHub"
+  local f
+  mapfile -t f <<<"$info" # $(...) cắt dòng rỗng cuối → dùng mapfile thay cho read (read lỗi ở EOF)
+  tag="${f[0]:-}" name="${f[1]:-}" asset="${f[2]:-}" sum="${f[3]:-}"
+  [[ -n "$name" ]] || die "Release $tag không có file proxy-service-*.tar.gz"
   [[ -n "$sum" ]] || die "Release thiếu $name.sha256 — không kiểm tra được, dừng"
 
-  log "Tải $(jq -r .tag_name <<<"$json") từ $repo"
+  log "Tải $tag từ $repo"
   curl -fsSL "${auth[@]}" -H 'Accept: application/octet-stream' -o "$2" "$asset"
   curl -fsSL "${auth[@]}" -H 'Accept: application/octet-stream' -o "$3" "$sum"
 }
