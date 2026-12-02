@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It gives each subdomain automatic HTTPS and routes it to app containers. **The apps themselves live in other repos/compose projects.** This repo holds only the proxy and is a **template**: site files (`caddy/sites/`) are gitignored, never packaged, and exist only on the server, managed with `add-site.sh`/`remove-site.sh`. The README is in English; code comments and script messages are in Vietnamese.
+A Caddy reverse proxy for a single Oracle Cloud VM, run with Docker Compose. It gives each subdomain automatic HTTPS and routes it to app containers. **The apps themselves live in other repos/compose projects.** This repo holds only the proxy and is a **ready-to-use tool** (users download a release and run it; it is not a GitHub template). Site files (`caddy/sites/`) are gitignored, never packaged, and exist only on the server, managed with `add-site.sh`/`remove-site.sh`. The README is in English; code comments and script messages are in Vietnamese.
 
 ## Architecture
 

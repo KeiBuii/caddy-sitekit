@@ -5,7 +5,7 @@
 dist/
 .backup/
 cert-backups/
-# Repo là template: site chỉ tồn tại trên server (tạo bằng scripts/add-site.sh)
+# Site chỉ tồn tại trên server (tạo bằng scripts/add-site.sh), không commit
 caddy/sites/
 # script riêng trên máy (VD setup-oracle.sh), không commit
 local/

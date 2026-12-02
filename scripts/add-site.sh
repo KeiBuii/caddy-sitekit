@@ -5,7 +5,7 @@
 #   ./scripts/add-site.sh blog 2368               # chỉ port → container trùng tên (blog:2368)
 #   ./scripts/add-site.sh api.khac.com api:8080   # có dấu chấm → domain đầy đủ, không ghép DOMAIN
 # Cấu hình lỗi → xoá file vừa tạo, giữ nguyên trạng thái cũ.
-# Repo là template: site chỉ nằm trên server (caddy/sites/ không vào git), sync.sh luôn giữ lại.
+# Site chỉ nằm trên server (caddy/sites/ không vào git), sync.sh luôn giữ lại.
 # shellcheck source=scripts/_lib.sh
 source "$(dirname "$0")/_lib.sh"
 need_env
