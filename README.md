@@ -33,7 +33,7 @@ Internet ──80/443──> caddy ──(network "proxy")──> blog:2368, api
 
 **3. Download a release and start**
 ```bash
-V=v0.1.0   # see the Releases page for the latest version
+V=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/KeiBuii/caddy-sitekit/releases/latest | sed 's#.*/##')   # latest tag, e.g. v0.1.2
 curl -fsSL --remote-name-all \
   https://github.com/KeiBuii/caddy-sitekit/releases/download/$V/caddy-sitekit-$V.tar.gz{,.sha256}
 sha256sum -c caddy-sitekit-$V.tar.gz.sha256
@@ -108,7 +108,7 @@ Want to customize the shared config (`caddy/Caddyfile`, `caddy/snippets/`, the i
 
 ## CI/CD
 
-- Push/PR to `main` → **CI**: `bash -n`, ShellCheck, Caddyfile + compose validation, packaging, then a smoke test of the real package: start → HTTPS → `add-site` → `remove-site` → `sync` → backup → wipe volumes → restore → same certificate check → stop.
+- Push/PR to `main` → **CI**: `bash -n`, ShellCheck, Caddyfile + compose validation, packaging, then a smoke test of the real package: `init` → HTTPS → `add-site` → `remove-site` → `sync` → backup → wipe volumes → restore → same certificate check → stop.
 - Push a `v*` tag (semver, commit must be on `main`) → **Release**: runs CI, then creates a GitHub Release with `caddy-sitekit-<tag>.tar.gz` + `.sha256`.
 - **Dependabot** opens weekly PRs for new Caddy and GitHub Action versions.
 - Deploying to the server is manual (`sync.sh`).
